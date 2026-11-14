@@ -32,6 +32,10 @@
     power: '<path d="M12 3v9M6.4 6.6a8 8 0 1 0 11.2 0"/>',
     restart: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/>',
     ethernet: '<rect x="4" y="5" width="16" height="9" rx="2"/><path d="M8 14v5M12 14v5M16 14v5M8 9h.01M12 9h.01M16 9h.01"/>',
+    handel: '<path d="M3 3v18h18"/><path d="M7 15l4-5 3 3 5-7"/>',
+    forum: '<path d="M21 12a8 8 0 0 1-11.5 7.2L4 20l1.1-4.3A8 8 0 1 1 21 12z"/>',
+    globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
+    compass: '<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>',
     nonet: '<path d="M2 9a15 15 0 0 1 8-3.7M5 12.5a10 10 0 0 1 3.5-2M8.5 16a5 5 0 0 1 3.5-1.4M12 20h.01M3 3l18 18"/>',
   };
   const fmtHr = (v) => (!v || v <= 0 ? { n: "0", u: "H/s" } : v >= 1000 ? { n: (v / 1000).toFixed(2), u: "kH/s" } : { n: v.toFixed(1), u: "H/s" });
@@ -43,7 +47,10 @@
     await new Promise((r) => setTimeout(r, 150));
     if (path === "/api/status") return { miner: { state: mockState.desired ? "actief" : "gestopt", desired: mockState.desired, running_secs: 5400, restart_count: 0 }, system: { hostname: "vhnw-miner", temp_c: 46.5 }, summary: mockState.desired ? { hashrate_now: 1035.2, shares_good: 14, pool: "hash.vbnw.nl:3333", version: "6.26.0" } : null };
     if (path === "/api/net") return { kind: "wifi", ssid: "Ziggo1996874", signal: 72, ip: "192.168.50.131", wifi_device: true, ethernet: false };
-    if (path === "/api/system") return { hostname: "vhnw-miner", os: "Debian GNU/Linux 12 (bookworm)", kernel: "6.12.95+deb12-amd64", live: true };
+    if (path === "/api/system") return { hostname: "vhnw-miner", os: "Debian GNU/Linux 12 (bookworm)", kernel: "6.12.95+deb12-amd64", live: true, cpus: 4 };
+    if (path === "/api/apps/open") { mockState.apps = (mockState.apps || []).concat([{ id: "0x" + (100 + (mockState.apps || []).length), title: ({ handel: "Handelen · VBNW", forum: "Forum · VBNW", vbnw: "VBNW", hub: "Mining-hub", internet: "DuckDuckGo" })[body.app] || body.app, active: true }]); return { status: "gestart" }; }
+    if (path === "/api/windows") return { windows: mockState.apps || [], available: true };
+    if (path === "/api/windows/action") { if (body.id === "all") { mockState.apps = (mockState.apps || []).map((w) => ({ ...w, active: false })); return { status: "ok" }; } if (body.action === "close") mockState.apps = (mockState.apps || []).filter((w) => w.id !== body.id); return { status: "ok" }; }
     if (path === "/api/settings") return body ? { status: "opgeslagen", agent_restart: false } : mockState.settings;
     if (path === "/api/wifi/scan") return { networks: [{ ssid: "Ziggo1996874", signal: 72, security: "WPA2", in_use: true }, { ssid: "Buren-5G", signal: 55, security: "WPA2" }, { ssid: "CafeGast", signal: 38, security: "" }, { ssid: "<b>x</b>", signal: 20, security: "WPA3" }] };
     if (path === "/api/wifi/connect") return { status: "verbonden" };
@@ -127,6 +134,7 @@
   }
   function openWin(id, title, build, width) {
     closeStart();
+    hideApps();
     if (wins[id]) { focusWin(id); return wins[id]; }
     const body = el("div", { class: "win-body" });
     const closeBtn = el("button", { class: "win-close", type: "button", "aria-label": "Sluiten", text: "×", onclick: () => closeWin(id) });
@@ -167,6 +175,46 @@
         el("button", { class: "btn " + (danger ? "danger" : "primary"), type: "button", text: okLabel, onclick: () => { done(); onOk(); } }))));
   }
 
+  function toast(text, kind) {
+    const old = document.querySelector(".toast"); if (old) old.remove();
+    const t = el("div", { class: "toast " + (kind || ""), role: "status", text }); document.body.append(t);
+    setTimeout(() => t.remove(), 3200);
+  }
+
+  /* ---------- apps (losse browservensters) ---------- */
+  const APPS = [["handel", "Handelen", "handel"], ["forum", "Forum", "forum"], ["vbnw", "VBNW", "globe"], ["hub", "Mining-hub", "mining"], ["internet", "Internet", "compass"]];
+  async function openApp(key) {
+    closeStart();
+    const m = APP_TITLE[key], have = m && extWins.find((w) => m.test(w.title || ""));
+    if (have) { try { await api("/api/windows/action", { id: have.id, action: "focus" }); } catch (e) { toast(e.message, "err"); } setTimeout(pollWindows, 300); return; }
+    try { await api("/api/apps/open", { app: key }); toast("Openen…"); setTimeout(pollWindows, 1500); setTimeout(pollWindows, 4000); }
+    catch (e) { toast(e.message, "err"); }
+  }
+  let extWins = [];
+  // Het startmenu en de instellingenvensters horen bij het bureaublad, dat onder de app-vensters ligt.
+  // Daarom gaan open apps naar de taakbalk zodra het bureaublad iets toont; een klik op hun knop haalt ze terug.
+  async function hideApps() {
+    if (!extWins.some((w) => w.active)) { /* niets zichtbaar om te verbergen */ }
+    try { await api("/api/windows/action", { id: "all", action: "minimize" }); } catch (e) { /* geen apps */ }
+    setTimeout(pollWindows, 300);
+  }
+  const APP_TITLE = { handel: /handelen/i, forum: /forum/i, hub: /mining|hash/i };
+  async function pollWindows() {
+    try {
+      const r = await api("/api/windows"); extWins = r.windows || [];
+      for (const b of document.querySelectorAll(".task.ext")) b.remove();
+      for (const w of extWins) {
+        const b = el("button", { class: "task ext" + (w.active ? " active" : ""), type: "button", title: w.title, onclick: async (ev) => {
+          if (ev.target.classList.contains("task-x")) return;
+          try { await api("/api/windows/action", { id: w.id, action: w.active ? "minimize" : "focus" }); } catch (e) { toast(e.message, "err"); }
+          setTimeout(pollWindows, 300);
+        } }, el("span", { class: "task-t", text: w.title || "Venster" }),
+          el("span", { class: "task-x", role: "button", "aria-label": "Sluiten", text: "×", onclick: async () => { try { await api("/api/windows/action", { id: w.id, action: "close" }); } catch (e) { /* al weg */ } setTimeout(pollWindows, 400); } }));
+        $("tasks").append(b);
+      }
+    } catch (e) { /* tijdelijk geen antwoord */ }
+  }
+
   /* ---------- venster: instellingen ---------- */
   function buildSettings(body) {
     const holder = el("div"); body.append(holder);
@@ -186,7 +234,8 @@
           el("label", { class: "field" }, el("span", { text: "Wallet-adres" }), el("input", { type: "text", id: "s-wallet", value: data.wallet, spellcheck: "false", autocomplete: "off" }),
             el("small", { text: "Hier komt je uitbetaling terecht. Controleer dit goed." })),
           el("label", { class: "field" }, el("span", { text: "Worker-naam" }), el("input", { type: "text", id: "s-worker", value: data.worker, spellcheck: "false", autocomplete: "off" })),
-          el("label", { class: "field" }, el("span", { text: "CPU-threads (0 = automatisch)" }), el("input", { type: "number", id: "s-threads", min: "0", max: "256", value: String(data.threads) })),
+          el("label", { class: "field" }, el("span", { text: "Prestaties" }), perfSelect(),
+            el("small", { text: "Minder kernen voor het mijnen laat meer ruimte voor handelen en browsen." })),
           el("label", { class: "check" }, el("input", { type: "checkbox", id: "s-auto", checked: data.auto_start }), el("span", { text: "Mijnen starten zodra het apparaat aanstaat" })));
       } else {
         holder.append(
@@ -196,6 +245,15 @@
           el("label", { class: "check" }, el("input", { type: "checkbox", id: "s-comm", checked: data.community_enabled }), el("span", { text: "Dit apparaat tonen op hash.vbnw.nl" })));
       }
       holder.append(el("div", { class: "row" }, el("button", { class: "btn primary", type: "button", id: "s-save", text: "Opslaan", onclick: save })), msg);
+    }
+    function perfSelect() {
+      const n = Math.max(1, sysInfo.cpus || 1);
+      const sel = el("select", { id: "s-threads" });
+      sel.append(el("option", { value: "0", text: "Alle kernen (automatisch, snelst)" }));
+      for (let i = n - 1; i >= 1; i--) sel.append(el("option", { value: String(i), text: i === 1 ? "1 kern (zuinig)" : `${i} van de ${n} kernen` }));
+      if (data.threads >= n) sel.append(el("option", { value: String(data.threads), text: `${data.threads} threads (aangepast)` }));
+      sel.value = String(data.threads || 0);
+      return sel;
     }
     function grab() {
       const v = (id) => { const e = document.getElementById(id); return e ? e : null; };
@@ -332,6 +390,9 @@
     sm.append(el("div", { class: "sm-head" }, el("img", { src: "/icon.png", alt: "" }), el("div", {}, el("b", { text: "VHNW" }), el("small", { text: "Mining-OS" }))));
     const toggle = el("span", { class: "sm-toggle" + (miningWanted ? " on" : "") });
     sm.append(item("mining", "Mijnen", async () => { try { await api(miningWanted ? "/api/stop" : "/api/start", {}); await pollStatus(); } catch (e) { confirmModal("Niet gelukt", e.message, "OK", () => {}); } }, toggle));
+    sm.append(el("div", { class: "sm-sep" }));
+    for (const [key, label, icon] of APPS) sm.append(item(icon, label, () => openApp(key)));
+    sm.append(el("div", { class: "sm-sep" }));
     sm.append(item("settings", "Instellingen", () => openWin("settings", "Instellingen", buildSettings, 480)));
     sm.append(item("wifi", "WiFi", () => openWin("wifi", "WiFi", buildWifi, 460)));
     if (sysInfo.live) sm.append(item("disk", "Installeren op schijf", () => openWin("install", "Installeren op schijf", buildInstall, 500)));
@@ -342,7 +403,7 @@
   }
   $("startbtn").addEventListener("click", (e) => {
     e.stopPropagation();
-    if (sm.hidden) { buildStart(); sm.hidden = false; $("startbtn").setAttribute("aria-expanded", "true"); sm.querySelector(".sm-item").focus(); } else closeStart();
+    if (sm.hidden) { hideApps(); buildStart(); sm.hidden = false; $("startbtn").setAttribute("aria-expanded", "true"); sm.querySelector(".sm-item").focus(); } else closeStart();
   });
   document.addEventListener("pointerdown", (e) => { if (!sm.hidden && !sm.contains(e.target) && !$("startbtn").contains(e.target)) closeStart(); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeStart(); const m = $("modal"); if (!m.hidden && m.querySelector(".btn")) m.hidden = true; } });
@@ -355,6 +416,7 @@
   tickClock(); setInterval(tickClock, 1000);
   pollStatus(); setInterval(pollStatus, 2000);
   pollNet(); setInterval(pollNet, 8000);
+  pollWindows(); setInterval(pollWindows, 3000);
   if (MOCK && new URLSearchParams(location.search).get("open")) { for (const id of new URLSearchParams(location.search).get("open").split(",")) {
     ({ settings: () => openWin("settings", "Instellingen", buildSettings, 480), wifi: () => openWin("wifi", "WiFi", buildWifi, 460), install: () => openWin("install", "Installeren op schijf", buildInstall, 500), about: () => openWin("about", "Over VHNW", buildAbout, 440), start: () => { buildStart(); sm.hidden = false; } })[id]?.();
   } }

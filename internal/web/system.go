@@ -203,7 +203,7 @@ func (s *Server) handleSystem(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	kernel, _ := run(2*time.Second, "uname", "-r")
-	writeJSON(w, http.StatusOK, map[string]any{"hostname": host, "os": osName, "kernel": kernel, "live": isLiveSystem()})
+	writeJSON(w, http.StatusOK, map[string]any{"hostname": host, "os": osName, "kernel": kernel, "live": isLiveSystem(), "cpus": cpuCount()})
 }
 
 func (s *Server) handlePower(w http.ResponseWriter, r *http.Request) {

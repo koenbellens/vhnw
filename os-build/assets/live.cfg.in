@@ -1,0 +1,24 @@
+label live-@FLAVOUR@
+	menu label ^VHNW Mining-OS
+	menu default
+	linux @LINUX@
+	initrd @INITRD@
+	append @APPEND_LIVE@
+
+label live-@FLAVOUR@-slow
+	menu label VHNW Mining-OS (^trage USB-stick: wacht 30s)
+	linux @LINUX@
+	initrd @INITRD@
+	append @APPEND_LIVE@ rootdelay=30
+
+label live-@FLAVOUR@-nomodeset
+	menu label VHNW Mining-OS (^zwart scherm? probeer deze)
+	linux @LINUX@
+	initrd @INITRD@
+	append @APPEND_LIVE@ nomodeset rootdelay=15
+
+label live-@FLAVOUR@-failsafe
+	menu label VHNW Mining-OS (^veilige modus)
+	linux @LINUX@
+	initrd @INITRD@
+	append @APPEND_LIVE_FAILSAFE@

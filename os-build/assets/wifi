@@ -1,0 +1,24 @@
+#!/bin/sh
+# Eenvoudige WiFi-verbinding via NetworkManager (nmtui rendert kapot op de console).
+set -e
+echo
+echo "  Netwerken in de buurt:"
+echo
+sudo nmcli --fields SSID,SIGNAL,SECURITY device wifi list | sed 's/^/    /'
+echo
+printf '  Netwerknaam (SSID): '
+read -r SSID
+[ -n "$SSID" ] || { echo '  geen SSID opgegeven - gestopt'; exit 1; }
+printf '  Wachtwoord: '
+stty -echo 2>/dev/null || true
+read -r PSK
+stty echo 2>/dev/null || true
+echo
+echo "  Verbinden met \"$SSID\" ..."
+if [ -n "$PSK" ]; then
+	sudo nmcli device wifi connect "$SSID" password "$PSK"
+else
+	sudo nmcli device wifi connect "$SSID"
+fi
+echo
+sudo nmcli -g STATE general

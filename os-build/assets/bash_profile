@@ -1,0 +1,5 @@
+# Start het bureaublad automatisch bij inloggen op tty1 (het scherm van het apparaat zelf).
+# Op andere tty's / via SSH gebeurt dit niet, zodat debuggen en WiFi-instellen (tty2) gewoon kan.
+if [ -z "$DISPLAY" ] && [ "$(tty)" = "/dev/tty1" ]; then
+	exec startx
+fi

@@ -1,0 +1,84 @@
+#!/bin/sh
+# batterij - accustatus van dit apparaat (laadpercentage, verbruik, slijtage,
+# resterende tijd). Leest de kernel-data uit /sys/class/power_supply, net zoals
+# Windows dat doet.
+
+# --- netstroom aangesloten? ------------------------------------------------
+ac=""
+for a in /sys/class/power_supply/*; do
+	[ -r "$a/type" ] || continue
+	[ "$(cat "$a/type")" = "Mains" ] || continue
+	[ -r "$a/online" ] || continue
+	if [ "$(cat "$a/online")" = "1" ]; then ac="aangesloten"; else ac="niet aangesloten"; fi
+done
+[ -n "$ac" ] && printf '\n  netstroom: %s\n' "$ac"
+
+# --- accu('s) -------------------------------------------------------------
+found=0
+for bat in /sys/class/power_supply/*; do
+	[ -r "$bat/type" ] || continue
+	[ "$(cat "$bat/type")" = "Battery" ] || continue
+	[ -r "$bat/capacity" ] || continue
+	found=1
+	name=${bat##*/}
+	cap=$(cat "$bat/capacity")
+	status=$(cat "$bat/status" 2>/dev/null || echo Unknown)
+	volt=$(cat "$bat/voltage_now" 2>/dev/null || echo 0)
+
+	# inhoud normaliseren naar uWh (energy_* is al uWh; charge_* is uAh)
+	if [ -r "$bat/energy_now" ]; then
+		e_now=$(cat "$bat/energy_now")
+		e_full=$(cat "$bat/energy_full" 2>/dev/null || echo 0)
+		e_des=$(cat "$bat/energy_full_design" 2>/dev/null || echo 0)
+	elif [ -r "$bat/charge_now" ] && [ "$volt" -gt 0 ]; then
+		mv=$(( volt / 1000 ))
+		e_now=$(( $(cat "$bat/charge_now") / 1000 * mv ))
+		e_full=$(( $(cat "$bat/charge_full" 2>/dev/null || echo 0) / 1000 * mv ))
+		e_des=$(( $(cat "$bat/charge_full_design" 2>/dev/null || echo 0) / 1000 * mv ))
+	else
+		e_now=0; e_full=0; e_des=0
+	fi
+
+	# actueel vermogen naar uW (power_now is uW; anders current_now * voltage_now)
+	if [ -r "$bat/power_now" ]; then
+		p=$(cat "$bat/power_now")
+	elif [ -r "$bat/current_now" ] && [ "$volt" -gt 0 ]; then
+		p=$(( $(cat "$bat/current_now") / 1000 * (volt / 1000) ))
+	else
+		p=0
+	fi
+	[ "$p" -lt 0 ] && p=$(( -p ))
+
+	case "$status" in
+		Discharging)    arrow="ontladen" ;;
+		Charging)       arrow="laadt" ;;
+		Full)           arrow="vol" ;;
+		"Not charging")  arrow="niet aan het laden" ;;
+		*)              arrow="$status" ;;
+	esac
+
+	printf '\n  %s   %s%%   %s\n' "$name" "$cap" "$arrow"
+
+	[ "$p" -gt 0 ] && awk -v p="$p" 'BEGIN{printf "  verbruik:  %.1f W\n", p/1000000}'
+
+	if [ "$e_now" -gt 0 ] && [ "$p" -gt 0 ]; then
+		case "$status" in
+			Discharging)
+				awk -v e="$e_now" -v p="$p" 'BEGIN{printf "  resterend: ~%d min\n", e/p*60}' ;;
+			Charging)
+				[ "$e_full" -gt 0 ] && awk -v f="$e_full" -v n="$e_now" -v p="$p" 'BEGIN{printf "  tot vol:   ~%d min\n", (f-n)/p*60}' ;;
+		esac
+	fi
+
+	if [ "$e_now" -gt 0 ] && [ "$e_full" -gt 0 ]; then
+		if [ "$e_des" -gt 0 ]; then
+			awk -v n="$e_now" -v f="$e_full" -v d="$e_des" 'BEGIN{printf "  inhoud:    %.1f / %.1f Wh   (nieuw: %.1f Wh)\n", n/1000000, f/1000000, d/1000000}'
+			awk -v f="$e_full" -v d="$e_des" 'BEGIN{w=100-f/d*100; if(w<0)w=0; printf "  slijtage:  %.0f%%   (accu houdt nog %.0f%% van de fabriekscapaciteit vast)\n", w, 100-w}'
+		else
+			awk -v n="$e_now" -v f="$e_full" 'BEGIN{printf "  inhoud:    %.1f / %.1f Wh\n", n/1000000, f/1000000}'
+		fi
+	fi
+	printf '\n'
+done
+
+[ "$found" = 0 ] && printf '\n  Geen accu gevonden - dit apparaat draait volledig op netstroom.\n\n'

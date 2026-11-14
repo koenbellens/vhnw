@@ -1,0 +1,66 @@
+#!/bin/sh
+# VHNW Mining-OS: toon het bureaublad schermvullend op het scherm van het apparaat.
+
+# Log de start naar het home van de gebruiker (voor debuggen via SSH).
+exec >"$HOME/kiosk.log" 2>&1
+echo "=== bureaublad gestart $(date) ==="
+
+# Geen schermbeveiliging / energiebesparing: het scherm moet altijd aanblijven.
+xset s off
+xset -dpms
+xset s noblank
+
+# Muiscursor verbergen na 3 seconden stilstand; hij verschijnt weer zodra je de muis beweegt.
+unclutter -idle 3 &
+
+# Window-manager. De instellingen (~/.config/openbox/rc.xml) houden onderaan 52 px vrij voor de taakbalk
+# en zetten app-vensters boven het bureaublad.
+openbox &
+
+# Wacht tot de agent draait en het bureaublad serveert.
+URL="http://localhost:8420/desktop"
+i=0
+while ! curl -fsS -o /dev/null "$URL" 2>/dev/null; do
+	i=$((i + 1))
+	[ "$i" -ge 120 ] && break
+	sleep 1
+done
+echo "agent bereikbaar na ${i}s"
+
+# Het bureaublad draait als rand-loos venster onderaan de stapel; app-vensters (Handelen, Forum, ...) openen erboven.
+# Openbox houdt een venster binnen de vrije ruimte, daarom zetten we het na de start op het hele scherm.
+# --no-sandbox: dit venster toont alleen localhost (de eigen agent); --test-type verbergt de waarschuwingsbalk daarover.
+#   De apps die het internet op gaan (Forum, Internet, ...) draaien wél met de Chromium-sandbox.
+# --disable-gpu: veilige software-weergave; het bureaublad heeft geen GPU-versnelling nodig.
+fixdesk() {
+	set -- $(xdotool getdisplaygeometry)
+	id=$(wmctrl -lx | awk '/vhnw-desktop/ {print $1; exit}')
+	[ -n "$id" ] && wmctrl -i -r "$id" -e "0,0,0,$1,$2"
+}
+
+# Controleer doorlopend dat het bureaublad het hele scherm vult (het venster verschijnt soms pas na lange tijd).
+( while true; do sleep 3; fixdesk 2>/dev/null; done ) &
+
+while true; do
+	echo "--- bureaublad start $(date) ---"
+	chromium \
+		--app="$URL" \
+		--class=vhnw-desktop \
+		--user-data-dir="$HOME/.config/vhnw-desktop" \
+		--noerrdialogs \
+		--disable-infobars \
+		--no-first-run \
+		--disable-translate \
+		--disable-features=Translate,TranslateUI \
+		--lang=nl \
+		--disable-session-crashed-bubble \
+		--disable-component-update \
+		--check-for-update-interval=31536000 \
+		--incognito \
+		--no-sandbox \
+		--test-type \
+		--disable-gpu \
+		--disable-dev-shm-usage
+	echo "--- bureaublad afgesloten $(date), opnieuw over 2s ---"
+	sleep 2
+done

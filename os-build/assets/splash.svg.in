@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg version="1.1" width="640" height="480" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+  <defs>
+    <radialGradient id="glowL" cx="0" cy="0.35" r="0.7">
+      <stop offset="0" stop-color="#ff7a1a" stop-opacity="0.30"/>
+      <stop offset="1" stop-color="#ff7a1a" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowR" cx="1" cy="0.35" r="0.7">
+      <stop offset="0" stop-color="#2f7bff" stop-opacity="0.30"/>
+      <stop offset="1" stop-color="#2f7bff" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="640" height="480" fill="#060a14"/>
+  <rect width="640" height="480" fill="url(#glowL)"/>
+  <rect width="640" height="480" fill="url(#glowR)"/>
+  <image x="28" y="14" width="212" height="215" xlink:href="data:image/png;base64,@LOGO_B64@"/>
+  <text x="268" y="78" font-family="DejaVu Sans" font-weight="bold" font-size="34" fill="#ffffff">VHNW Mining-OS</text>
+  <text x="268" y="108" font-family="DejaVu Sans" font-size="16" fill="#9fb3c8">Van Hash Naar Winst</text>
+  <text x="268" y="140" font-family="DejaVu Sans" font-size="14" fill="#ff9a45">Mining</text>
+  <text x="324" y="140" font-family="DejaVu Sans" font-size="14" fill="#9fb3c8">·</text>
+  <text x="336" y="140" font-family="DejaVu Sans" font-size="14" fill="#ffffff">Trading</text>
+  <text x="396" y="140" font-family="DejaVu Sans" font-size="14" fill="#9fb3c8">·</text>
+  <text x="408" y="140" font-family="DejaVu Sans" font-size="14" fill="#6fa8ff">Growth</text>
+  <text x="268" y="190" font-family="DejaVu Sans" font-size="10" fill="#7d8da0">Built: @YEAR@-@MONTH@-@DAY@ @HOUR@:@MINUTE@:@SECOND@ @TIMEZONE@</text>
+  <text x="268" y="206" font-family="DejaVu Sans" font-size="10" fill="#7d8da0">linux: @LINUX_VERSIONS@</text>
+  <text x="268" y="222" font-family="DejaVu Sans" font-size="10" fill="#7d8da0">vbnw.nl</text>
+</svg>

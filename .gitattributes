@@ -1,0 +1,5 @@
+# Regeleinden: altijd LF, ook op Windows (shell-scripts met CRLF werken niet in de ISO)
+* text=auto eol=lf
+*.png binary
+*.webp binary
+*.woff2 binary

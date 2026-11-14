@@ -1,0 +1,361 @@
+"use strict";
+/* VHNW Mining-OS bureaublad. Geen externe bronnen; alle tekst van buiten (netwerknamen, schijfmodellen)
+   wordt met textContent getoond, nooit als HTML. Met ?mock=1 draait de pagina met voorbeeldgegevens (voor ontwerpen). */
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const MOCK = new URLSearchParams(location.search).has("mock");
+
+  /* ---------- hulpjes ---------- */
+  function el(tag, props, ...kids) {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(props || {})) {
+      if (k === "class") e.className = v;
+      else if (k === "text") e.textContent = v;
+      else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+      else if (v === true) e.setAttribute(k, "");
+      else if (v !== false && v != null) e.setAttribute(k, v);
+    }
+    for (const kid of kids.flat()) if (kid != null) e.append(kid);
+    return e;
+  }
+  function svg(path, cls) {
+    const w = document.createElement("span");
+    w.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" ${cls ? `class="${cls}"` : ""}>${path}</svg>`;
+    return w.firstChild;
+  }
+  const ICON = {
+    mining: '<path d="M4 20h16M6 20V9l6-5 6 5v11M10 20v-6h4v6"/>',
+    settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+    wifi: '<path d="M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M12 20h.01M2 9a15 15 0 0 1 20 0"/>',
+    disk: '<rect x="3" y="14" width="18" height="6" rx="2"/><path d="M5 14l2-9h10l2 9M7 17h.01"/>',
+    info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
+    power: '<path d="M12 3v9M6.4 6.6a8 8 0 1 0 11.2 0"/>',
+    restart: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/>',
+    ethernet: '<rect x="4" y="5" width="16" height="9" rx="2"/><path d="M8 14v5M12 14v5M16 14v5M8 9h.01M12 9h.01M16 9h.01"/>',
+    nonet: '<path d="M2 9a15 15 0 0 1 8-3.7M5 12.5a10 10 0 0 1 3.5-2M8.5 16a5 5 0 0 1 3.5-1.4M12 20h.01M3 3l18 18"/>',
+  };
+  const fmtHr = (v) => (!v || v <= 0 ? { n: "0", u: "H/s" } : v >= 1000 ? { n: (v / 1000).toFixed(2), u: "kH/s" } : { n: v.toFixed(1), u: "H/s" });
+  const fmtUptime = (s) => { const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60); return d > 0 ? `${d}d ${h}u` : h > 0 ? `${h}u ${m}m` : `${m}m`; };
+
+  /* ---------- API (met voorbeeldgegevens bij ?mock=1) ---------- */
+  const mockState = { desired: true, settings: { pool: "hash.vbnw.nl:3333", tls: false, wallet: "431o1Hr1AKCGBafx3AL4xwGeuB5XntzQE2DkPSYGTzaNb7pcvUSVUhtSSZ9vuNorPMSGWW4jSRUbqhr55iNfoqr26RJZtgv", worker: "vhnw-miner", threads: 0, auto_start: true, community_enabled: true, device_name: "vhnw-miner", owner: "Koen" } };
+  async function mock(path, body) {
+    await new Promise((r) => setTimeout(r, 150));
+    if (path === "/api/status") return { miner: { state: mockState.desired ? "actief" : "gestopt", desired: mockState.desired, running_secs: 5400, restart_count: 0 }, system: { hostname: "vhnw-miner", temp_c: 46.5 }, summary: mockState.desired ? { hashrate_now: 1035.2, shares_good: 14, pool: "hash.vbnw.nl:3333", version: "6.26.0" } : null };
+    if (path === "/api/net") return { kind: "wifi", ssid: "Ziggo1996874", signal: 72, ip: "192.168.50.131", wifi_device: true, ethernet: false };
+    if (path === "/api/system") return { hostname: "vhnw-miner", os: "Debian GNU/Linux 12 (bookworm)", kernel: "6.12.95+deb12-amd64", live: true };
+    if (path === "/api/settings") return body ? { status: "opgeslagen", agent_restart: false } : mockState.settings;
+    if (path === "/api/wifi/scan") return { networks: [{ ssid: "Ziggo1996874", signal: 72, security: "WPA2", in_use: true }, { ssid: "Buren-5G", signal: 55, security: "WPA2" }, { ssid: "CafeGast", signal: 38, security: "" }, { ssid: "<b>x</b>", signal: 20, security: "WPA3" }] };
+    if (path === "/api/wifi/connect") return { status: "verbonden" };
+    if (path === "/api/install/disks") return { live: true, disks: [{ path: "/dev/mmcblk0", size: "58.2G", model: "" }, { path: "/dev/sda", size: "238.5G", model: "KINGSTON SA400" }] };
+    if (path === "/api/install/status") return { state: "bezig", lines: ["Partitioneren /dev/mmcblk0 ...", "Formatteren ...", "Systeem kopieren (rsync) ..."] };
+    if (path === "/api/start") { mockState.desired = true; return { status: "gestart" }; }
+    if (path === "/api/stop") { mockState.desired = false; return { status: "gestopt" }; }
+    return { status: "ok" };
+  }
+  async function api(path, body) {
+    if (MOCK) return mock(path, body);
+    const opt = body === undefined ? { cache: "no-store" } : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+    const r = await fetch(path, opt);
+    let j = {};
+    try { j = await r.json(); } catch (e) { /* geen JSON */ }
+    if (!r.ok) throw new Error(j.error || `fout ${r.status}`);
+    return j;
+  }
+
+  /* ---------- dashboard ---------- */
+  let miningWanted = true, polls = 0, lastNet = null, sysInfo = { live: false };
+  function renderStatus(s) {
+    const m = s.miner || {}, sum = s.summary, sys = s.system || {};
+    miningWanted = !!m.desired;
+    let cls = "dot";
+    if (m.state === "actief") cls = "dot run"; else if (m.state === "fout") cls = "dot err"; else if (m.state === "herstarten" || m.state === "bezig met starten") cls = "dot wait";
+    $("dot").className = cls; $("state").textContent = m.state || "onbekend";
+    $("tray-dot").className = cls;
+    const hr = fmtHr(sum ? sum.hashrate_now : 0);
+    $("hr").textContent = hr.n; $("hrunit").textContent = hr.u;
+    $("tray-hr").textContent = `${hr.n} ${hr.u}`;
+    $("shares").textContent = sum ? sum.shares_good : 0;
+    $("restarts").textContent = m.restart_count || 0;
+    $("uptime").textContent = m.running_secs ? fmtUptime(m.running_secs) : "—";
+    $("host").textContent = sys.hostname || "—";
+    $("pool").textContent = sum && sum.pool ? sum.pool : "—";
+    $("ver").textContent = sum && sum.version ? sum.version : "—";
+    const t = sys.temp_c, tEl = $("temp");
+    if (t) { tEl.textContent = t.toFixed(1) + "°"; tEl.className = "v" + (t >= 85 ? " hot" : t >= 75 ? " warm" : ""); } else { tEl.textContent = "—"; tEl.className = "v"; }
+    const tg = document.querySelector(".sm-toggle"); if (tg) tg.classList.toggle("on", miningWanted);
+  }
+  async function pollStatus() {
+    try { renderStatus(await api("/api/status")); } catch (e) { $("state").textContent = "geen verbinding"; $("dot").className = "dot err"; }
+  }
+
+  /* ---------- netwerk ---------- */
+  function bars(sig) { const n = sig >= 75 ? 4 : sig >= 50 ? 3 : sig >= 25 ? 2 : sig > 0 ? 1 : 0; return el("span", { class: "bars" }, [1, 2, 3, 4].map((i) => el("i", { class: i <= n ? "on" : "" }))); }
+  async function pollNet() {
+    try {
+      const n = await api("/api/net"); lastNet = n; polls++;
+      const b = $("tray-net"); b.textContent = "";
+      b.append(svg(n.kind === "ethernet" ? ICON.ethernet : n.kind === "wifi" ? ICON.wifi : ICON.nonet));
+      b.title = n.kind === "wifi" ? `WiFi: ${n.ssid} (${n.signal || "?"}%)${n.ip ? " · " + n.ip : ""}` : n.kind === "ethernet" ? `Netwerkkabel${n.ip ? " · " + n.ip : ""}` : "Geen netwerk";
+      const bn = $("banner");
+      if (n.kind === "none" && polls > 1) {
+        $("banner-text").textContent = n.wifi_device ? "Geen netwerk: stel WiFi in om te kunnen mijnen." : "Geen netwerk: sluit een netwerkkabel aan.";
+        const btn = $("banner-btn"); btn.textContent = n.wifi_device ? "WiFi instellen" : ""; btn.hidden = !n.wifi_device;
+        bn.hidden = false;
+      } else bn.hidden = true;
+    } catch (e) { /* tijdelijk geen antwoord */ }
+  }
+
+  /* ---------- klok ---------- */
+  function tickClock() {
+    const d = new Date();
+    $("clock-time").textContent = d.toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" });
+    $("clock-date").textContent = d.toLocaleDateString("nl-NL", { day: "numeric", month: "short" });
+    $("clock").title = d.toLocaleDateString("nl-NL", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  }
+
+  /* ---------- vensters ---------- */
+  const wins = {}; let zTop = 10, cascade = 0;
+  function focusWin(id) {
+    for (const [k, w] of Object.entries(wins)) { w.el.classList.toggle("active", k === id); w.task.classList.toggle("active", k === id); }
+    if (wins[id]) wins[id].el.style.zIndex = ++zTop;
+  }
+  function closeWin(id) {
+    const w = wins[id]; if (!w) return;
+    if (w.cleanup) w.cleanup();
+    w.el.remove(); w.task.remove(); delete wins[id];
+  }
+  function openWin(id, title, build, width) {
+    closeStart();
+    if (wins[id]) { focusWin(id); return wins[id]; }
+    const body = el("div", { class: "win-body" });
+    const closeBtn = el("button", { class: "win-close", type: "button", "aria-label": "Sluiten", text: "×", onclick: () => closeWin(id) });
+    const bar = el("div", { class: "win-title" }, el("span", { text: title }), closeBtn);
+    const win = el("div", { class: "win", role: "dialog", "aria-label": title, style: `width:${width || 460}px` }, bar, body);
+    const desk = $("desk"), off = (cascade++ % 5) * 28;
+    win.style.left = Math.max(10, (desk.clientWidth - (width || 460)) / 2 - 60 + off) + "px";
+    win.style.top = Math.max(10, 60 + off) + "px";
+    $("windows").append(win);
+    const task = el("button", { class: "task", type: "button", text: title, onclick: () => focusWin(id) });
+    $("tasks").append(task);
+    const rec = { el: win, task, cleanup: null };
+    wins[id] = rec;
+    win.addEventListener("pointerdown", () => focusWin(id));
+    // slepen aan de titelbalk
+    bar.addEventListener("pointerdown", (ev) => {
+      if (ev.target === closeBtn) return;
+      const sx = ev.clientX, sy = ev.clientY, ox = win.offsetLeft, oy = win.offsetTop;
+      bar.setPointerCapture(ev.pointerId);
+      const move = (e) => {
+        win.style.left = Math.min(Math.max(-win.offsetWidth + 80, ox + e.clientX - sx), desk.clientWidth - 80) + "px";
+        win.style.top = Math.min(Math.max(0, oy + e.clientY - sy), desk.clientHeight - 40) + "px";
+      };
+      const up = () => { bar.removeEventListener("pointermove", move); bar.removeEventListener("pointerup", up); };
+      bar.addEventListener("pointermove", move); bar.addEventListener("pointerup", up);
+    });
+    rec.cleanup = build(body, rec) || null;
+    focusWin(id);
+    return rec;
+  }
+  function msgBox(kind, text) { return el("p", { class: "msg " + kind, role: "status", text }); }
+  function setMsg(holder, kind, text) { holder.textContent = ""; if (text) holder.append(msgBox(kind, text)); }
+  function confirmModal(title, text, okLabel, onOk, danger) {
+    const m = $("modal"); m.textContent = ""; m.hidden = false;
+    const done = () => { m.hidden = true; m.textContent = ""; };
+    m.append(el("div", { class: "box", role: "alertdialog", "aria-label": title }, el("h3", { text: title }), el("p", { text }),
+      el("div", { class: "row" }, el("button", { class: "btn", type: "button", text: "Annuleren", onclick: done }),
+        el("button", { class: "btn " + (danger ? "danger" : "primary"), type: "button", text: okLabel, onclick: () => { done(); onOk(); } }))));
+  }
+
+  /* ---------- venster: instellingen ---------- */
+  function buildSettings(body) {
+    const holder = el("div"); body.append(holder);
+    holder.append(el("p", { class: "msg info", text: "Instellingen laden…" }));
+    let tab = "mijnen"; let data = null;
+    const msg = el("div");
+    function render() {
+      holder.textContent = "";
+      const tabs = el("div", { class: "tabs", role: "tablist" },
+        el("button", { class: "tab", type: "button", role: "tab", "aria-selected": String(tab === "mijnen"), text: "Mijnen", onclick: () => { grab(); tab = "mijnen"; render(); } }),
+        el("button", { class: "tab", type: "button", role: "tab", "aria-selected": String(tab === "apparaat"), text: "Apparaat", onclick: () => { grab(); tab = "apparaat"; render(); } }));
+      holder.append(tabs);
+      if (tab === "mijnen") {
+        holder.append(
+          el("label", { class: "field" }, el("span", { text: "Pool (adres:poort)" }), el("input", { type: "text", id: "s-pool", value: data.pool, spellcheck: "false", autocomplete: "off" }),
+            el("small", { text: "Standaard de VBNW P2Pool: hash.vbnw.nl:3333" })),
+          el("label", { class: "field" }, el("span", { text: "Wallet-adres" }), el("input", { type: "text", id: "s-wallet", value: data.wallet, spellcheck: "false", autocomplete: "off" }),
+            el("small", { text: "Hier komt je uitbetaling terecht. Controleer dit goed." })),
+          el("label", { class: "field" }, el("span", { text: "Worker-naam" }), el("input", { type: "text", id: "s-worker", value: data.worker, spellcheck: "false", autocomplete: "off" })),
+          el("label", { class: "field" }, el("span", { text: "CPU-threads (0 = automatisch)" }), el("input", { type: "number", id: "s-threads", min: "0", max: "256", value: String(data.threads) })),
+          el("label", { class: "check" }, el("input", { type: "checkbox", id: "s-auto", checked: data.auto_start }), el("span", { text: "Mijnen starten zodra het apparaat aanstaat" })));
+      } else {
+        holder.append(
+          el("label", { class: "field" }, el("span", { text: "Naam van dit apparaat" }), el("input", { type: "text", id: "s-name", value: data.device_name, maxlength: "40", autocomplete: "off" })),
+          el("label", { class: "field" }, el("span", { text: "Eigenaar" }), el("input", { type: "text", id: "s-owner", value: data.owner, maxlength: "40", autocomplete: "off" }),
+            el("small", { text: "Naam en eigenaar zijn publiek zichtbaar op hash.vbnw.nl als je meldt aan de community." })),
+          el("label", { class: "check" }, el("input", { type: "checkbox", id: "s-comm", checked: data.community_enabled }), el("span", { text: "Dit apparaat tonen op hash.vbnw.nl" })));
+      }
+      holder.append(el("div", { class: "row" }, el("button", { class: "btn primary", type: "button", id: "s-save", text: "Opslaan", onclick: save })), msg);
+    }
+    function grab() {
+      const v = (id) => { const e = document.getElementById(id); return e ? e : null; };
+      if (v("s-pool")) { data.pool = v("s-pool").value; data.wallet = v("s-wallet").value; data.worker = v("s-worker").value; data.threads = parseInt(v("s-threads").value || "0", 10) || 0; data.auto_start = v("s-auto").checked; }
+      if (v("s-name")) { data.device_name = v("s-name").value; data.owner = v("s-owner").value; data.community_enabled = v("s-comm").checked; }
+    }
+    async function save() {
+      grab(); const btn = document.getElementById("s-save"); btn.disabled = true; setMsg(msg, "info", "Opslaan…");
+      try {
+        const r = await api("/api/settings", data);
+        if (r.agent_restart) {
+          setMsg(msg, "info", "Opgeslagen. De agent start opnieuw op, een ogenblik…");
+          await new Promise((res) => setTimeout(res, 3000));
+          for (let i = 0; i < 40; i++) { try { await api("/api/status"); break; } catch (e) { await new Promise((res) => setTimeout(res, 1500)); } }
+          setMsg(msg, "ok", "Klaar. De nieuwe instellingen zijn actief.");
+        } else setMsg(msg, "ok", "Opgeslagen. De miner start opnieuw met de nieuwe instellingen.");
+      } catch (e) { setMsg(msg, "err", e.message); }
+      btn.disabled = false;
+    }
+    api("/api/settings").then((d) => { data = d; render(); }).catch((e) => { holder.textContent = ""; holder.append(msgBox("err", e.message)); });
+  }
+
+  /* ---------- venster: wifi ---------- */
+  function buildWifi(body) {
+    const current = el("p", { class: "msg info", text: "Netwerk controleren…" });
+    const list = el("ul", { class: "nets", "aria-label": "Netwerken in de buurt" });
+    const form = el("div"); const msg = el("div");
+    const rescan = el("button", { class: "btn", type: "button", text: "Opnieuw zoeken", onclick: scan });
+    body.append(current, el("h3", { text: "Netwerken in de buurt" }), list, el("div", { class: "row", style: "margin-top:10px" }, rescan), form, msg);
+    let selected = null;
+    function showCurrent() {
+      const n = lastNet;
+      current.className = "msg " + (n && n.kind !== "none" ? "ok" : "info");
+      current.textContent = !n ? "Netwerk controleren…" : n.kind === "wifi" ? `Verbonden met ${n.ssid}${n.ip ? " (" + n.ip + ")" : ""}` : n.kind === "ethernet" ? `Verbonden via netwerkkabel${n.ip ? " (" + n.ip + ")" : ""}` : "Niet verbonden met een netwerk";
+    }
+    function chooseForm(net) {
+      selected = net; form.textContent = "";
+      if (!net) return;
+      const pw = el("input", { type: "password", id: "w-pw", autocomplete: "off", placeholder: net.security ? "Wachtwoord" : "Open netwerk, geen wachtwoord nodig", disabled: !net.security });
+      const go = async () => {
+        const btn = document.getElementById("w-go"); btn.disabled = true; setMsg(msg, "info", `Verbinden met ${net.ssid}…`);
+        try { await api("/api/wifi/connect", { ssid: net.ssid, password: net.security ? pw.value : "" }); setMsg(msg, "ok", `Verbonden met ${net.ssid}.`); pw.value = ""; await pollNet(); showCurrent(); await scan(); }
+        catch (e) { setMsg(msg, "err", e.message); }
+        btn.disabled = false;
+      };
+      pw.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
+      form.append(el("h3", { style: "margin-top:14px", text: net.ssid }), el("label", { class: "field" }, el("span", { text: net.security ? "Wachtwoord" : "Open netwerk" }), pw),
+        el("div", { class: "row" }, el("button", { class: "btn primary", type: "button", id: "w-go", text: "Verbinden", onclick: go })));
+      if (net.security) setTimeout(() => pw.focus(), 50);
+    }
+    function hiddenRow() {
+      return el("li", {}, el("button", { class: "net", type: "button", onclick: () => {
+        selected = null; form.textContent = "";
+        const ssid = el("input", { type: "text", id: "w-ssid", autocomplete: "off", maxlength: "32", placeholder: "Netwerknaam" });
+        form.append(el("h3", { style: "margin-top:14px", text: "Verborgen netwerk" }), el("label", { class: "field" }, el("span", { text: "Netwerknaam (SSID)" }), ssid),
+          el("div", { class: "row" }, el("button", { class: "btn", type: "button", text: "Doorgaan", onclick: () => { if (ssid.value.trim()) chooseForm({ ssid: ssid.value.trim(), security: "WPA2" }); } })));
+        ssid.focus();
+      } }, el("span", { class: "name", text: "Ander netwerk…" })));
+    }
+    async function scan() {
+      rescan.disabled = true; list.textContent = ""; list.append(el("li", { style: "padding:12px 14px;color:var(--muted)", text: "Zoeken…" }));
+      try {
+        const r = await api("/api/wifi/scan"); list.textContent = "";
+        for (const n of r.networks || []) {
+          list.append(el("li", {}, el("button", { class: "net" + (selected && selected.ssid === n.ssid ? " sel" : ""), type: "button", onclick: () => chooseForm(n) },
+            bars(n.signal), el("span", { class: "name", text: n.ssid }), n.in_use ? el("span", { class: "tag", text: "verbonden" }) : null, n.security ? svg('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>') : null)));
+        }
+        if (!(r.networks || []).length) list.append(el("li", { style: "padding:12px 14px;color:var(--muted)", text: r.error || "Geen netwerken gevonden." }));
+        list.append(hiddenRow());
+      } catch (e) { list.textContent = ""; setMsg(msg, "err", e.message); }
+      rescan.disabled = false;
+    }
+    showCurrent(); pollNet().then(showCurrent); scan();
+  }
+
+  /* ---------- venster: installeren op schijf ---------- */
+  function buildInstall(body) {
+    const holder = el("div"); body.append(holder);
+    let timer = null;
+    holder.append(msgBox("info", "Schijven zoeken…"));
+    api("/api/install/disks").then((r) => {
+      holder.textContent = "";
+      if (!r.live) { holder.append(msgBox("ok", "Dit apparaat draait al vanaf zijn eigen schijf. Installeren is niet meer nodig.")); return; }
+      if (!r.disks || !r.disks.length) { holder.append(msgBox("err", "Geen interne schijf gevonden. Een USB-stick telt niet mee.")); return; }
+      let chosen = r.disks[0].path;
+      const list = el("div", { class: "disks", role: "radiogroup", "aria-label": "Doelschijf" }, r.disks.map((d, i) =>
+        el("label", { class: "disk" }, el("input", { type: "radio", name: "disk", value: d.path, checked: i === 0, onchange: () => { chosen = d.path; } }),
+          el("span", { text: `${d.path}  ·  ${d.size}${d.model ? "  ·  " + d.model : ""}` }))));
+      const conf = el("input", { type: "text", id: "i-conf", autocomplete: "off", placeholder: "Typ WISSEN" });
+      const go = el("button", { class: "btn danger", type: "button", text: "Installeren", disabled: true });
+      const log = el("pre", { class: "log", hidden: true, "aria-live": "polite" }); const msg = el("div");
+      conf.addEventListener("input", () => { go.disabled = conf.value !== "WISSEN"; });
+      go.addEventListener("click", async () => {
+        go.disabled = true; conf.disabled = true; setMsg(msg, "info", "Installatie gestart. Dit duurt enkele minuten, schakel het apparaat niet uit.");
+        try { await api("/api/install/start", { disk: chosen, confirm: "WISSEN" }); } catch (e) { setMsg(msg, "err", e.message); go.disabled = false; conf.disabled = false; return; }
+        log.hidden = false;
+        timer = setInterval(async () => {
+          try {
+            const s = await api("/api/install/status"); log.textContent = (s.lines || []).join("\n"); log.scrollTop = log.scrollHeight;
+            if (s.state === "klaar") { clearInterval(timer); timer = null; setMsg(msg, "ok", "Klaar. Haal de USB-stick eruit en start het apparaat opnieuw op."); msg.append(el("div", { class: "row", style: "margin-top:10px" }, el("button", { class: "btn primary", type: "button", text: "Nu herstarten", onclick: () => power("reboot") }))); }
+            if (s.state === "fout") { clearInterval(timer); timer = null; setMsg(msg, "err", "De installatie is niet gelukt. Bekijk het logboek hieronder."); }
+          } catch (e) { /* even geen antwoord */ }
+        }, 2000);
+      });
+      holder.append(el("p", { class: "msg err", text: "Let op: ALLES op de gekozen schijf wordt gewist." }), el("h3", { style: "margin-top:12px", text: "Kies de doelschijf" }), list,
+        el("label", { class: "field" }, el("span", { text: "Typ WISSEN om te bevestigen" }), conf), el("div", { class: "row" }, go), msg, log);
+    }).catch((e) => { holder.textContent = ""; holder.append(msgBox("err", e.message)); });
+    return () => { if (timer) clearInterval(timer); };
+  }
+
+  /* ---------- venster: over ---------- */
+  function buildAbout(body) {
+    const dl = el("dl", { class: "about" }); body.append(el("p", { class: "msg info", text: "VHNW Mining-OS, onderdeel van VBNW. Een community voor traders, beleggers en miners." }), dl);
+    Promise.all([api("/api/system"), api("/api/status"), api("/api/net").catch(() => null)]).then(([sys, st, net]) => {
+      const rows = [["Apparaat", sys.hostname], ["Systeem", sys.os], ["Kernel", sys.kernel], ["Netwerk", net ? (net.kind === "wifi" ? `WiFi ${net.ssid}` : net.kind === "ethernet" ? "Kabel" : "Geen") : "—"], ["IP-adres", net && net.ip ? net.ip : "—"],
+        ["Pool", st.summary && st.summary.pool ? st.summary.pool : "—"], ["XMRig", st.summary && st.summary.version ? st.summary.version : "—"], ["Website", "vbnw.nl"]];
+      for (const [k, v] of rows) dl.append(el("dt", { text: k }), el("dd", { text: v || "—" }));
+    }).catch((e) => body.append(msgBox("err", e.message)));
+  }
+
+  /* ---------- stroom ---------- */
+  function power(action) {
+    const m = $("modal"); m.textContent = ""; m.hidden = false;
+    m.append(el("div", { class: "box" }, el("h3", { text: action === "reboot" ? "Opnieuw opstarten…" : "Afsluiten…" }), el("p", { text: "Een ogenblik." })));
+    api("/api/power", { action }).catch((e) => { m.hidden = true; confirmModal("Niet gelukt", e.message, "OK", () => {}); });
+  }
+
+  /* ---------- startmenu ---------- */
+  const sm = $("startmenu");
+  function closeStart() { sm.hidden = true; $("startbtn").setAttribute("aria-expanded", "false"); }
+  function item(icon, label, onclick, extra, cls) { return el("button", { class: "sm-item " + (cls || ""), type: "button", role: "menuitem", onclick }, svg(ICON[icon]), el("span", { text: label }), extra || null); }
+  function buildStart() {
+    sm.textContent = "";
+    sm.append(el("div", { class: "sm-head" }, el("img", { src: "/icon.png", alt: "" }), el("div", {}, el("b", { text: "VHNW" }), el("small", { text: "Mining-OS" }))));
+    const toggle = el("span", { class: "sm-toggle" + (miningWanted ? " on" : "") });
+    sm.append(item("mining", "Mijnen", async () => { try { await api(miningWanted ? "/api/stop" : "/api/start", {}); await pollStatus(); } catch (e) { confirmModal("Niet gelukt", e.message, "OK", () => {}); } }, toggle));
+    sm.append(item("settings", "Instellingen", () => openWin("settings", "Instellingen", buildSettings, 480)));
+    sm.append(item("wifi", "WiFi", () => openWin("wifi", "WiFi", buildWifi, 460)));
+    if (sysInfo.live) sm.append(item("disk", "Installeren op schijf", () => openWin("install", "Installeren op schijf", buildInstall, 500)));
+    sm.append(item("info", "Over VHNW", () => openWin("about", "Over VHNW", buildAbout, 440)));
+    sm.append(el("div", { class: "sm-sep" }));
+    sm.append(item("restart", "Opnieuw opstarten", () => { closeStart(); confirmModal("Opnieuw opstarten?", "Het apparaat start opnieuw op en mijnt daarna vanzelf verder.", "Herstarten", () => power("reboot")); }));
+    sm.append(item("power", "Uitzetten", () => { closeStart(); confirmModal("Uitzetten?", "Het apparaat wordt afgesloten. Het mijnen stopt tot je hem weer aanzet.", "Uitzetten", () => power("poweroff"), true); }, null, "danger"));
+  }
+  $("startbtn").addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (sm.hidden) { buildStart(); sm.hidden = false; $("startbtn").setAttribute("aria-expanded", "true"); sm.querySelector(".sm-item").focus(); } else closeStart();
+  });
+  document.addEventListener("pointerdown", (e) => { if (!sm.hidden && !sm.contains(e.target) && !$("startbtn").contains(e.target)) closeStart(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeStart(); const m = $("modal"); if (!m.hidden && m.querySelector(".btn")) m.hidden = true; } });
+  $("tray-net").addEventListener("click", () => openWin("wifi", "WiFi", buildWifi, 460));
+  $("tray-miner").addEventListener("click", () => openWin("settings", "Instellingen", buildSettings, 480));
+  $("banner-btn").addEventListener("click", () => openWin("wifi", "WiFi", buildWifi, 460));
+
+  /* ---------- start ---------- */
+  api("/api/system").then((s) => { sysInfo = s; }).catch(() => {});
+  tickClock(); setInterval(tickClock, 1000);
+  pollStatus(); setInterval(pollStatus, 2000);
+  pollNet(); setInterval(pollNet, 8000);
+  if (MOCK && new URLSearchParams(location.search).get("open")) { for (const id of new URLSearchParams(location.search).get("open").split(",")) {
+    ({ settings: () => openWin("settings", "Instellingen", buildSettings, 480), wifi: () => openWin("wifi", "WiFi", buildWifi, 460), install: () => openWin("install", "Installeren op schijf", buildInstall, 500), about: () => openWin("about", "Over VHNW", buildAbout, 440), start: () => { buildStart(); sm.hidden = false; } })[id]?.();
+  } }
+})();

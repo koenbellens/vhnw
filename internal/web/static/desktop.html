@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="nl" translate="no">
+<head>
+<meta charset="utf-8">
+<meta name="google" content="notranslate">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VHNW Mining-OS</title>
+<link rel="icon" href="/icon.png">
+<link rel="stylesheet" href="/desktop.css">
+</head>
+<body>
+<div class="wall" aria-hidden="true"><img src="/logo.png" alt=""></div>
+
+<main class="desk" id="desk">
+  <div class="banner" id="banner" hidden>
+    <span id="banner-text"></span>
+    <button type="button" id="banner-btn"></button>
+  </div>
+
+  <header class="top">
+    <div class="brand">VHNW<small>Van Hash Naar Winst</small></div>
+    <div class="badge"><span id="dot" class="dot"></span><span id="state">verbinden&hellip;</span></div>
+  </header>
+
+  <section class="stage">
+    <div class="hero">
+      <div class="hr"><span id="hr">0</span></div>
+      <div class="hr-unit" id="hrunit">H/s</div>
+    </div>
+    <div class="stats">
+      <div class="stat"><div class="k">Shares (goed)</div><div class="v" id="shares">0</div></div>
+      <div class="stat"><div class="k">Temperatuur</div><div class="v" id="temp">&mdash;</div></div>
+      <div class="stat"><div class="k">Mining-tijd</div><div class="v" id="uptime">&mdash;</div></div>
+      <div class="stat"><div class="k">Herstarts</div><div class="v" id="restarts">0</div></div>
+    </div>
+    <div class="pool">Apparaat <b id="host">&mdash;</b> &middot; Pool <b id="pool">&mdash;</b> &middot; XMRig <b id="ver">&mdash;</b></div>
+  </section>
+
+  <div id="windows"></div>
+</main>
+
+<div class="startmenu" id="startmenu" hidden role="menu" aria-label="Startmenu"></div>
+
+<footer class="taskbar" id="taskbar">
+  <button type="button" class="startbtn" id="startbtn" aria-haspopup="true" aria-expanded="false">
+    <img src="/icon.png" alt=""><span>Start</span>
+  </button>
+  <div class="tasks" id="tasks"></div>
+  <div class="tray">
+    <button type="button" class="trayitem" id="tray-miner" title="Mijnen"><span id="tray-dot" class="dot"></span><span id="tray-hr">0 H/s</span></button>
+    <button type="button" class="trayitem" id="tray-net" title="Netwerk" aria-label="Netwerk"></button>
+    <div class="clock" id="clock" title=""><span id="clock-time">--:--</span><small id="clock-date"></small></div>
+  </div>
+</footer>
+
+<div class="modal" id="modal" hidden></div>
+<script src="/desktop.js"></script>
+</body>
+</html>

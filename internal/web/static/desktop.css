@@ -167,3 +167,9 @@ dl.about dt { color: var(--muted); } dl.about dd { margin: 0; user-select: text;
 
 /* donkere scrollbalken */
 .log, .nets, .win-body, .startmenu { scrollbar-color: #33425f #0a111d; scrollbar-width: thin; }
+
+/* schermen en geluidsuitvoer */
+button.upd-mode { background: transparent; color: inherit; text-align: left; width: 100%; font: inherit; }
+.upd-mode.on { border-color: var(--accent); background: rgba(255,255,255,.04); }
+.field > label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 5px; text-transform: uppercase; letter-spacing: .5px; }
+.hint { color: var(--muted); }

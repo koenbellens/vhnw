@@ -149,6 +149,7 @@ func main() {
 	}
 	if upd != nil {
 		go upd.Run(reporterCtx)
+		go srv.RunScreens(reporterCtx)
 	}
 
 	// Netjes afsluiten bij Ctrl-C of SIGTERM.

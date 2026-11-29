@@ -52,10 +52,44 @@ func wpctl(args ...string) (string, error) {
 	}
 }
 
+type audioSink struct {
+	ID      int    `json:"id"`
+	Name    string `json:"name"`
+	Default bool   `json:"default"`
+}
+
 type audioState struct {
-	Available bool `json:"available"`
-	Volume    int  `json:"volume"` // 0-100
-	Muted     bool `json:"muted"`
+	Available bool        `json:"available"`
+	Volume    int         `json:"volume"` // 0-100
+	Muted     bool        `json:"muted"`
+	Sinks     []audioSink `json:"sinks"` // beschikbare uitvoerapparaten (alleen getoond als er meer dan een is)
+}
+
+var wpSinkRe = regexp.MustCompile(`^[\s│├└─]*(\*)?\s*(\d+)\.\s+(.+?)\s+\[vol:`)
+
+// parseSinks leest de lijst met uitvoerapparaten uit "wpctl status" (het stuk onder "Sinks:").
+func parseSinks(status string) []audioSink {
+	var res []audioSink
+	in := false
+	for _, line := range strings.Split(status, "\n") {
+		if strings.Contains(line, "Sinks:") && !strings.Contains(line, "endpoints") {
+			in = true
+			continue
+		}
+		if !in {
+			continue
+		}
+		if m := wpSinkRe.FindStringSubmatch(line); m != nil {
+			id, _ := strconv.Atoi(m[2])
+			res = append(res, audioSink{ID: id, Name: strings.TrimSpace(m[3]), Default: m[1] != ""})
+			continue
+		}
+		// een nieuwe kop (Sink endpoints, Sources, ...) beëindigt het stuk
+		if strings.Contains(line, "endpoints:") || strings.Contains(line, "Sources:") || strings.Contains(line, "Streams:") {
+			break
+		}
+	}
+	return res
 }
 
 func readAudio() audioState {
@@ -78,7 +112,11 @@ func readAudio() audioState {
 	if v > 100 {
 		v = 100
 	}
-	return audioState{Available: true, Volume: v, Muted: m[2] != ""}
+	st := audioState{Available: true, Volume: v, Muted: m[2] != ""}
+	if status, err := wpctl("status"); err == nil {
+		st.Sinks = parseSinks(status)
+	}
+	return st
 }
 
 func (s *Server) handleAudio(w http.ResponseWriter, r *http.Request) {
@@ -86,10 +124,32 @@ func (s *Server) handleAudio(w http.ResponseWriter, r *http.Request) {
 		var in struct {
 			Volume *int  `json:"volume"`
 			Mute   *bool `json:"mute"`
+			Sink   *int  `json:"sink"` // id van het gekozen uitvoerapparaat
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&in); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "ongeldige invoer"})
 			return
+		}
+		if in.Sink != nil {
+			// alleen een apparaat dat nu in de lijst staat (nooit zomaar een getal doorgeven)
+			status, err := wpctl("status")
+			found := false
+			if err == nil {
+				for _, k := range parseSinks(status) {
+					if k.ID == *in.Sink {
+						found = true
+					}
+				}
+			}
+			if !found {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "dat geluidsapparaat bestaat niet (meer)"})
+				return
+			}
+			// set-default bewaart de keuze: de gekozen uitvoer blijft de standaard, ook na opnieuw opstarten
+			if _, err := wpctl("set-default", strconv.Itoa(*in.Sink)); err != nil {
+				writeJSON(w, http.StatusBadGateway, map[string]string{"error": "geluidsapparaat kiezen mislukt"})
+				return
+			}
 		}
 		if in.Volume != nil {
 			v := *in.Volume

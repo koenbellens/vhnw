@@ -327,6 +327,11 @@ side_pane_mode=places
 EOF
 fi
 
+# Geluid op de Samsung Galaxy Chromebook Go (SOF jsl_da7219): Debian heeft geen UCM-profiel voor die kaart.
+# De regel raakt alleen die ene kaart, dus andere apparaten merken er niets van.
+mkdir -p "$INC/etc/wireplumber/main.lua.d"
+cp "$SRC/assets/51-vhnw-chromebook.lua" "$INC/etc/wireplumber/main.lua.d/51-vhnw-chromebook.lua"
+
 # agent-config met het hub-token (token staat alleen in de ISO, niet in de repo)
 TOKEN=$(cat "$SRC/secrets/hub-token")
 cat > "$INC/etc/vhnw/config.json" <<EOF

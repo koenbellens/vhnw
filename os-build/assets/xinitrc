@@ -22,6 +22,9 @@ fi
 # Muiscursor verbergen na 3 seconden stilstand; hij verschijnt weer zodra je de muis beweegt.
 unclutter -idle 3 &
 
+# Achtergrond van extra schermen: donker, in dezelfde kleur als het bureaublad.
+xsetroot -solid '#060a14' 2>/dev/null
+
 # Window-manager. De instellingen (~/.config/openbox/rc.xml) houden onderaan 52 px vrij voor de taakbalk
 # en zetten app-vensters boven het bureaublad.
 openbox &
@@ -41,10 +44,16 @@ echo "agent bereikbaar na ${i}s"
 # --no-sandbox: dit venster toont alleen localhost (de eigen agent); --test-type verbergt de waarschuwingsbalk daarover.
 #   De apps die het internet op gaan (Forum, Internet, ...) draaien wél met de Chromium-sandbox.
 # --disable-gpu: veilige software-weergave; het bureaublad heeft geen GPU-versnelling nodig.
+# Met meer schermen vult het bureaublad alleen het hoofdscherm (dat is het scherm met de taakbalk); op de andere schermen staat de achtergrond.
 fixdesk() {
-	set -- $(xdotool getdisplaygeometry)
+	geo=$(xrandr --query 2>/dev/null | grep ' connected primary ' | grep -o '[0-9]*x[0-9]*+[0-9]*+[0-9]*' | head -1)
+	if [ -n "$geo" ]; then
+		w=${geo%%x*}; rest=${geo#*x}; h=${rest%%+*}; rest=${rest#*+}; x=${rest%%+*}; y=${rest#*+}
+	else
+		set -- $(xdotool getdisplaygeometry); w=$1; h=$2; x=0; y=0
+	fi
 	id=$(wmctrl -lx | awk '/vhnw-desktop/ {print $1; exit}')
-	[ -n "$id" ] && wmctrl -i -r "$id" -e "0,0,0,$1,$2"
+	[ -n "$id" ] && wmctrl -i -r "$id" -e "0,$x,$y,$w,$h"
 }
 
 # Controleer doorlopend dat het bureaublad het hele scherm vult (het venster verschijnt soms pas na lange tijd).

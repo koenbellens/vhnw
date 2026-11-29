@@ -31,6 +31,7 @@
     wifi: '<path d="M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M12 20h.01M2 9a15 15 0 0 1 20 0"/>',
     disk: '<rect x="3" y="14" width="18" height="6" rx="2"/><path d="M5 14l2-9h10l2 9M7 17h.01"/>',
     info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
+    screens: '<rect x="2" y="4" width="13" height="9" rx="1"/><rect x="9" y="10" width="13" height="9" rx="1"/>',
     power: '<path d="M12 3v9M6.4 6.6a8 8 0 1 0 11.2 0"/>',
     restart: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/>',
     lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
@@ -64,7 +65,16 @@
       if (body && body.action === "install") { st.total = 0; st.security = 0; st.packages = []; st.lines = ["Updates geïnstalleerd."]; st.reboot_needed = true; }
       return st;
     }
-    if (path === "/api/audio") { if (body) { if (body.volume != null) mockState.vol = body.volume; if (body.mute != null) mockState.muted = body.mute; } return { available: true, volume: mockState.vol == null ? 60 : mockState.vol, muted: !!mockState.muted }; }
+    if (path === "/api/screens") {
+      const q = new URLSearchParams(location.search);
+      const st = mockState.scr || (mockState.scr = { position: "left", mode: "1440x900" });
+      if (body && body.position) st.position = body.position;
+      if (body && body.mode) st.mode = body.mode;
+      const outs = [{ name: "eDP-1", connected: true, primary: true, active: true, internal: true, modes: ["1366x768"], current: "1366x768", preferred: "1366x768" }];
+      if (q.has("ext")) outs.push({ name: "DP-1-1", connected: true, active: true, internal: false, modes: ["1680x1050", "1440x900", "1280x1024", "1024x768"], current: st.mode, preferred: "1680x1050" });
+      return { available: true, position: st.position, outputs: outs, saved_modes: {} };
+    }
+    if (path === "/api/audio") { if (body) { if (body.volume != null) mockState.vol = body.volume; if (body.mute != null) mockState.muted = body.mute; } if (body && body.sink != null) mockState.sink = body.sink; const sk = mockState.sink == null ? 1 : mockState.sink; return { available: true, volume: mockState.vol == null ? 60 : mockState.vol, muted: !!mockState.muted, sinks: new URLSearchParams(location.search).has("ext") ? [{ id: 1, name: "Ingebouwde speakers", default: sk === 1 }, { id: 2, name: "USB-adapter (LQ-AUDIO)", default: sk === 2 }, { id: 3, name: "Koptelefoonaansluiting", default: sk === 3 }] : [] }; }
     if (path === "/api/system") return { hostname: "vhnw-miner", os: "Debian GNU/Linux 12 (bookworm)", kernel: "6.12.95+deb12-amd64", live: true, cpus: 4, mem_mb: MOCK_LOWRAM ? 3596 : 15800, edition: MOCK_DESKTOP ? "desktop" : "miner", edition_label: MOCK_DESKTOP ? "VBNW Desktop" : "VHNW Mining-OS", can_lock: new URLSearchParams(location.search).has("canlock") };
     if (path === "/api/apps/open") { mockState.apps = (mockState.apps || []).concat([{ id: "0x" + (100 + (mockState.apps || []).length), title: ({ handel: "Handelen · VBNW", forum: "Forum · VBNW", vbnw: "VBNW", hub: "Mining-hub", internet: "DuckDuckGo", bestanden: "vhnw", tekst: "Naamloos 1 - LibreOffice Writer", rekenblad: "Naamloos 1 - LibreOffice Calc" })[body.app] || body.app, kind: body.app === "bestanden" ? "files" : "", active: true }]); return { status: "gestart" }; }
     if (path === "/api/windows") return { windows: mockState.apps || [], available: true };
@@ -151,8 +161,67 @@
     let t = null;
     slider.addEventListener("input", () => { val.textContent = slider.value + "%"; clearTimeout(t); t = setTimeout(async () => { try { audio = await api("/api/audio", { volume: Number(slider.value), mute: false }); paintVol(); paint(); } catch (e) { setMsg(msg, "err", e.message); } }, 120); });
     mute.addEventListener("click", async () => { try { audio = await api("/api/audio", { mute: !audio.muted }); paintVol(); paint(); setMsg(msg, "", ""); } catch (e) { setMsg(msg, "err", e.message); } });
-    body.append(el("div", { class: "vol-row" }, svg(ICON.vol), slider, val), el("div", { class: "row" }, mute), msg);
-    pollAudio().then(paint);
+    // Uitvoerapparaat kiezen (alleen als er meer dan een is, bijv. de ingebouwde speakers en een USB-adapter of koptelefoon).
+    const outRow = el("div", { class: "field" });
+    const paintSinks = () => {
+      const sinks = audio.sinks || [];
+      outRow.hidden = sinks.length < 2;
+      outRow.textContent = "";
+      if (sinks.length < 2) return;
+      const sel = el("select", { class: "input", "aria-label": "Geluid afspelen via" });
+      for (const k of sinks) sel.append(el("option", { value: String(k.id), text: k.name, selected: k.default ? "selected" : null }));
+      sel.addEventListener("change", async () => { try { audio = await api("/api/audio", { sink: Number(sel.value) }); paintVol(); paint(); paintSinks(); setMsg(msg, "ok", "Geluid speelt nu via dit apparaat. Deze keuze blijft bewaard."); } catch (e) { setMsg(msg, "err", e.message); } });
+      outRow.append(el("label", { text: "Geluid afspelen via" }), sel);
+    };
+    body.append(el("div", { class: "vol-row" }, svg(ICON.vol), slider, val), el("div", { class: "row" }, mute), outRow, msg);
+    pollAudio().then(() => { paint(); paintSinks(); });
+  }
+
+  /* ---------- schermen ---------- */
+  // Het bureaublad met de taakbalk staat op het hoofdscherm (het ingebouwde scherm). Extra schermen gaan vanzelf aan; hier kies je de plaats en de stand.
+  let screens = { available: false, outputs: [] };
+  const extScreens = () => (screens.outputs || []).filter((o) => !o.internal);
+  async function pollScreens() { try { screens = await api("/api/screens"); } catch (e) { screens = { available: false, outputs: [] }; } }
+  function buildScreens(body) {
+    const msg = el("div"), box = el("div");
+    const POS = [["left", "Links van de laptop"], ["right", "Rechts van de laptop"], ["mirror", "Spiegelen (zelfde beeld)"], ["off", "Extra scherm uit"]];
+    let revert = null;
+    const apply = async (payload, keepMsg) => {
+      try { screens = await api("/api/screens", payload); if (!keepMsg) setMsg(msg, "", ""); paint(); } catch (e) { setMsg(msg, "err", e.message); }
+    };
+    const paint = () => {
+      box.textContent = "";
+      const ext = extScreens();
+      if (!screens.available) { box.append(el("p", { class: "hint", text: "Schermen zijn op dit apparaat niet beschikbaar." })); return; }
+      if (!ext.length) { box.append(el("p", { class: "hint", text: "Er is geen extra scherm aangesloten. Sluit er een aan; hij gaat vanzelf aan." })); return; }
+      const pos = el("div", { class: "upd-modes", role: "radiogroup", "aria-label": "Plaats van het extra scherm" });
+      for (const [v, label] of POS) {
+        const on = screens.position === v;
+        pos.append(el("button", { class: "upd-mode" + (on ? " on" : ""), type: "button", role: "radio", "aria-checked": on ? "true" : "false", onclick: () => apply({ position: v }) }, el("b", { text: label })));
+      }
+      box.append(el("p", { text: "Het bureaublad met de taakbalk blijft op het scherm van de laptop. Op het extra scherm kun je vensters neerzetten." }), pos);
+      for (const o of ext) {
+        const sel = el("select", { class: "input", "aria-label": "Stand van " + o.name });
+        for (const m of o.modes) sel.append(el("option", { value: m, text: m + (m === o.preferred ? " (aanbevolen)" : ""), selected: m === o.current ? "selected" : null }));
+        sel.addEventListener("change", async () => {
+          const prev = o.current;
+          await apply({ output: o.name, mode: sel.value }, true);
+          // Blijft het scherm zwart, dan is dit een stand die het niet aankan: na 10 seconden zetten we de vorige stand terug.
+          let left = 10;
+          const ask = el("div", { class: "msg" }, el("span", { text: "Zie je beeld op het extra scherm? " }), el("b", { class: "cnt", text: left + "" }),
+            el("button", { class: "btn", type: "button", text: "Ja, behouden", onclick: () => { clearInterval(revert); setMsg(msg, "ok", "Stand bewaard."); } }));
+          msg.textContent = ""; msg.append(ask);
+          clearInterval(revert);
+          revert = setInterval(async () => {
+            left -= 1; ask.querySelector(".cnt").textContent = left + "";
+            if (left <= 0) { clearInterval(revert); if (prev) await apply({ output: o.name, mode: prev }, true); setMsg(msg, "err", "Geen bevestiging: vorige stand teruggezet."); }
+          }, 1000);
+        });
+        box.append(el("div", { class: "field" }, el("label", { text: "Stand van extra scherm (" + o.name + ")" }), sel));
+      }
+    };
+    body.append(box, msg);
+    pollScreens().then(paint);
   }
 
   /* ---------- updates (Debian) ---------- */
@@ -524,6 +593,7 @@
     sm.append(el("div", { class: "sm-sep" }));
     sm.append(item("settings", "Instellingen", () => openWin("settings", "Instellingen", buildSettings, 480)));
     sm.append(item("wifi", "WiFi", () => openWin("wifi", "WiFi", buildWifi, 460)));
+    if (extScreens().length) sm.append(item("screens", "Schermen", () => openWin("screens", "Schermen", buildScreens, 480)));
     if (upd) sm.append(item("download", "Updates", () => openWin("updates", "Updates", buildUpdates, 520)));
     if (sysInfo.live) sm.append(item("disk", "Installeren op schijf", () => openWin("install", "Installeren op schijf", buildInstall, 500)));
     sm.append(item("info", "Over VHNW", () => openWin("about", "Over VHNW", buildAbout, 440)));
@@ -550,6 +620,7 @@
   pollStatus(); setInterval(pollStatus, 2000);
   pollNet(); setInterval(pollNet, 8000);
   pollAudio(); setInterval(pollAudio, 10000);
+  pollScreens(); setInterval(pollScreens, 5000);
   pollUpd(); setInterval(pollUpd, 60000);
   pollWindows(); setInterval(pollWindows, 3000);
   if (MOCK && new URLSearchParams(location.search).get("open")) { for (const id of new URLSearchParams(location.search).get("open").split(",")) {

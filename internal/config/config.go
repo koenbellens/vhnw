@@ -38,6 +38,11 @@ type Config struct {
 
 	// Gedrag van de agent.
 	AutoStart           bool `json:"auto_start"`
+	// LowRAMGuard: bij de eerste start op een apparaat met weinig werkgeheugen (< 5 GB) wordt auto_start eenmalig
+	// uitgezet, omdat RandomX 2,3 GB vastlegt en het bureaublad dan vastloopt. De gebruiker kan het zelf weer aanzetten.
+	// LowRAMChecked onthoudt dat die controle is gedaan, zodat een latere keuze van de gebruiker blijft staan.
+	LowRAMGuard         bool `json:"low_ram_guard"`
+	LowRAMChecked       bool `json:"low_ram_checked"`
 	RestartDelaySeconds int  `json:"restart_delay_seconds"`
 	HealthGraceSeconds  int  `json:"health_grace_seconds"`
 	// Aantal CPU threads (0 = XMRig bepaalt het zelf, automatisch).

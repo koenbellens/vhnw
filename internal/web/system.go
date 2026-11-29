@@ -15,6 +15,8 @@ import (
 	"sync"
 	"time"
 	"unicode/utf8"
+
+	"github.com/koenbellens/vhnw/internal/system"
 )
 
 // Alles in dit bestand draait via localOnly (zie server.go): alleen het scherm van dit apparaat.
@@ -192,6 +194,19 @@ func isLiveSystem() bool {
 	return false
 }
 
+// readEdition geeft de uitvoering van dit systeem ("miner" of "desktop", uit /etc/vhnw/edition) en de naam daarvan.
+// Ontbreekt het bestand (oudere ISO's, of een Raspberry Pi), dan is het "miner".
+func readEdition() (edition, label string) {
+	edition = "miner"
+	if b, err := os.ReadFile("/etc/vhnw/edition"); err == nil && strings.TrimSpace(string(b)) == "desktop" {
+		edition = "desktop"
+	}
+	if edition == "desktop" {
+		return edition, "VBNW Desktop"
+	}
+	return edition, "VHNW Mining-OS"
+}
+
 func (s *Server) handleSystem(w http.ResponseWriter, r *http.Request) {
 	host, _ := os.Hostname()
 	osName := "Linux"
@@ -203,7 +218,33 @@ func (s *Server) handleSystem(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	kernel, _ := run(2*time.Second, "uname", "-r")
-	writeJSON(w, http.StatusOK, map[string]any{"hostname": host, "os": osName, "kernel": kernel, "live": isLiveSystem(), "cpus": cpuCount()})
+	edition, label := readEdition()
+	writeJSON(w, http.StatusOK, map[string]any{"hostname": host, "os": osName, "kernel": kernel, "live": isLiveSystem(), "cpus": cpuCount(), "mem_mb": system.TotalMemoryMB(), "edition": edition, "edition_label": label, "can_lock": canLock()})
+}
+
+// checkNewPassword controleert het wachtwoord voor de installatie. Geeft een melding terug, of "" als het goed is.
+// Eisen: 8 tot 128 tekens, geen regeleinde of andere stuurtekens (die zouden de invoer van het installatiescript verstoren).
+func checkNewPassword(pw string) string {
+	n := utf8.RuneCountInString(pw)
+	if n < 8 {
+		return "kies een wachtwoord van minstens 8 tekens"
+	}
+	if n > 128 {
+		return "het wachtwoord mag hoogstens 128 tekens zijn"
+	}
+	for _, r := range pw {
+		if r < 0x20 || r == 0x7f {
+			return "het wachtwoord mag geen stuurtekens bevatten"
+		}
+	}
+	return ""
+}
+
+// canLock is true op een geïnstalleerd Desktop-systeem waar vhnw-install een wachtwoord heeft ingesteld (/etc/vhnw/can-lock).
+// Zonder wachtwoord (live-USB, Mining) zou vergrendelen je buitensluiten, dus dan bestaat de knop niet.
+func canLock() bool {
+	_, err := os.Stat("/etc/vhnw/can-lock")
+	return err == nil
 }
 
 func (s *Server) handlePower(w http.ResponseWriter, r *http.Request) {
@@ -214,8 +255,21 @@ func (s *Server) handlePower(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Action string `json:"action"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&in); err != nil || (in.Action != "poweroff" && in.Action != "reboot") {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&in); err != nil || (in.Action != "poweroff" && in.Action != "reboot" && in.Action != "lock") {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "onbekende actie"})
+		return
+	}
+	if in.Action == "lock" {
+		if !canLock() {
+			writeJSON(w, http.StatusConflict, map[string]string{"error": "vergrendelen kan pas als dit apparaat een wachtwoord heeft"})
+			return
+		}
+		// logind stuurt het vergrendelverzoek naar de sessie; xss-lock (xinitrc) laat dan het inlogscherm zien
+		if err := exec.Command("loginctl", "lock-sessions").Run(); err != nil {
+			writeJSON(w, http.StatusBadGateway, map[string]string{"error": "vergrendelen mislukt"})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]string{"status": "vergrendeld"})
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": in.Action})
@@ -433,8 +487,9 @@ func (s *Server) handleInstallStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		Disk    string `json:"disk"`
-		Confirm string `json:"confirm"`
+		Disk     string `json:"disk"`
+		Confirm  string `json:"confirm"`
+		Password string `json:"password"` // alleen voor de Desktop-uitvoering: het wachtwoord van de geïnstalleerde machine
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 2048)).Decode(&in); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "ongeldige invoer"})
@@ -447,6 +502,15 @@ func (s *Server) handleInstallStart(w http.ResponseWriter, r *http.Request) {
 	if in.Confirm != "WISSEN" {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "typ WISSEN om te bevestigen"})
 		return
+	}
+	// Desktop: het wachtwoord is verplicht. Het gaat alleen via stdin naar het installatiescript (nooit als argument of in het logboek).
+	stdin := "WISSEN\n"
+	if ed, _ := readEdition(); ed == "desktop" {
+		if msg := checkNewPassword(in.Password); msg != "" {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": msg})
+			return
+		}
+		stdin += in.Password + "\n"
 	}
 	allowed := false
 	for _, d := range candidateDisks() {
@@ -470,7 +534,7 @@ func (s *Server) handleInstallStart(w http.ResponseWriter, r *http.Request) {
 	s.mgr.Stop() // geen mijnen tijdens het kopieren
 	go func(disk string) {
 		cmd := exec.Command("/usr/local/bin/vhnw-install", "--disk", disk)
-		cmd.Stdin = strings.NewReader("WISSEN\n")
+		cmd.Stdin = strings.NewReader(stdin)
 		pipe, err := cmd.StdoutPipe()
 		if err == nil {
 			cmd.Stderr = cmd.Stdout

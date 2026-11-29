@@ -38,6 +38,8 @@ type Status struct {
 	LastExit     string    `json:"last_exit"`
 	ConfigValid  bool      `json:"config_valid"`
 	ConfigError  string    `json:"config_error"`
+	// PausedMemory: de geheugenwacht heeft het mijnen gepauzeerd omdat er te weinig werkgeheugen over was.
+	PausedMemory bool `json:"paused_memory"`
 }
 
 // Manager superviseert precies één XMRig-proces.
@@ -55,6 +57,7 @@ type Manager struct {
 	restartCount int
 	lastError    string
 	lastExit     string
+	pausedMemory bool // gezet door de geheugenwacht, gewist bij elke nieuwe Start
 
 	// kill signaleert de huidige run dat hij gestopt moet worden.
 	logs *ringBuffer
@@ -98,6 +101,7 @@ func (m *Manager) Start() {
 	m.mu.Lock()
 	m.desired = true
 	m.lastError = ""
+	m.pausedMemory = false
 	if !m.supervising {
 		m.supervising = true
 		m.mu.Unlock()
@@ -137,6 +141,7 @@ func (m *Manager) Status() Status {
 		LastError:    m.lastError,
 		LastExit:     m.lastExit,
 		StartedAt:    m.startedAt,
+		PausedMemory: m.pausedMemory,
 	}
 	if m.cmd != nil && m.cmd.Process != nil && m.state == StateRunning {
 		st.PID = m.cmd.Process.Pid
@@ -261,6 +266,11 @@ func (m *Manager) runOnce(cfg config.Config) {
 		m.lastExit = "normaal afgesloten"
 	}
 	m.mu.Unlock()
+
+	// Geef het door XMRig gereserveerde geheugen terug, anders blijft het vastliggen en loopt de rest van het systeem vast.
+	if n := releaseHugePages(); n > 0 {
+		m.logs.add("[agent] gereserveerd geheugen teruggegeven (" + strconv.Itoa(n*2) + " MB)")
+	}
 }
 
 // watchHealth beëindigt het proces als XMRig's API te lang onbereikbaar is.

@@ -14,6 +14,12 @@ var (
 	procGetTickCount64 = kernel32.NewProc("GetTickCount64")
 )
 
+// AvailableMemoryMB is op Windows niet ingevuld (0 = onbekend, dan staat de geheugenwacht uit).
+func AvailableMemoryMB() int { return 0 }
+
+// TotalMemoryMB is op Windows niet ingevuld (0 = onbekend); de weinig-geheugen-controle geldt alleen voor het Linux-bureaublad.
+func TotalMemoryMB() int { return 0 }
+
 // systemUptime gebruikt Windows' eigen GetTickCount64 (milliseconden sinds
 // opstarten) — geen extra afhankelijkheden nodig.
 func systemUptime() int64 {

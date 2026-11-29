@@ -4,6 +4,8 @@
 (function () {
   const $ = (id) => document.getElementById(id);
   const MOCK = new URLSearchParams(location.search).has("mock");
+  const MOCK_LOWRAM = new URLSearchParams(location.search).has("lowram");
+  const MOCK_DESKTOP = new URLSearchParams(location.search).get("edition") === "desktop";
 
   /* ---------- hulpjes ---------- */
   function el(tag, props, ...kids) {
@@ -31,12 +33,19 @@
     info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
     power: '<path d="M12 3v9M6.4 6.6a8 8 0 1 0 11.2 0"/>',
     restart: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/>',
+    lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+    folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+    download: '<path d="M12 4v10M8 10l4 4 4-4M5 20h14"/>',
+    doc: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>',
+    sheet: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 10h16M4 15h16M10 4v16"/>',
     ethernet: '<rect x="4" y="5" width="16" height="9" rx="2"/><path d="M8 14v5M12 14v5M16 14v5M8 9h.01M12 9h.01M16 9h.01"/>',
     handel: '<path d="M3 3v18h18"/><path d="M7 15l4-5 3 3 5-7"/>',
     forum: '<path d="M21 12a8 8 0 0 1-11.5 7.2L4 20l1.1-4.3A8 8 0 1 1 21 12z"/>',
     globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
     compass: '<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>',
     nonet: '<path d="M2 9a15 15 0 0 1 8-3.7M5 12.5a10 10 0 0 1 3.5-2M8.5 16a5 5 0 0 1 3.5-1.4M12 20h.01M3 3l18 18"/>',
+    vol: '<path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>',
+    mute: '<path d="M11 5L6 9H3v6h3l5 4z"/><path d="M22 9l-6 6M16 9l6 6"/>',
   };
   const fmtHr = (v) => (!v || v <= 0 ? { n: "0", u: "H/s" } : v >= 1000 ? { n: (v / 1000).toFixed(2), u: "kH/s" } : { n: v.toFixed(1), u: "H/s" });
   const fmtUptime = (s) => { const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60); return d > 0 ? `${d}d ${h}u` : h > 0 ? `${h}u ${m}m` : `${m}m`; };
@@ -45,10 +54,19 @@
   const mockState = { desired: true, settings: { pool: "hash.vbnw.nl:3333", tls: false, wallet: "431o1Hr1AKCGBafx3AL4xwGeuB5XntzQE2DkPSYGTzaNb7pcvUSVUhtSSZ9vuNorPMSGWW4jSRUbqhr55iNfoqr26RJZtgv", worker: "vhnw-miner", threads: 0, auto_start: true, community_enabled: true, device_name: "vhnw-miner", owner: "Koen" } };
   async function mock(path, body) {
     await new Promise((r) => setTimeout(r, 150));
-    if (path === "/api/status") return { miner: { state: mockState.desired ? "actief" : "gestopt", desired: mockState.desired, running_secs: 5400, restart_count: 0 }, system: { hostname: "vhnw-miner", temp_c: 46.5 }, summary: mockState.desired ? { hashrate_now: 1035.2, shares_good: 14, pool: "hash.vbnw.nl:3333", version: "6.26.0" } : null };
+    if (path === "/api/status") return { miner: { state: mockState.desired ? "actief" : "gestopt", desired: mockState.desired, running_secs: 5400, restart_count: 0, paused_memory: new URLSearchParams(location.search).has("paused") }, system: { hostname: "vhnw-miner", temp_c: 46.5 }, summary: mockState.desired ? { hashrate_now: 1035.2, shares_good: 14, pool: "hash.vbnw.nl:3333", version: "6.26.0" } : null };
     if (path === "/api/net") return { kind: "wifi", ssid: "Ziggo1996874", signal: 72, ip: "192.168.50.131", wifi_device: true, ethernet: false };
-    if (path === "/api/system") return { hostname: "vhnw-miner", os: "Debian GNU/Linux 12 (bookworm)", kernel: "6.12.95+deb12-amd64", live: true, cpus: 4 };
-    if (path === "/api/apps/open") { mockState.apps = (mockState.apps || []).concat([{ id: "0x" + (100 + (mockState.apps || []).length), title: ({ handel: "Handelen · VBNW", forum: "Forum · VBNW", vbnw: "VBNW", hub: "Mining-hub", internet: "DuckDuckGo" })[body.app] || body.app, active: true }]); return { status: "gestart" }; }
+    if (path === "/api/updates") {
+      const q = new URLSearchParams(location.search), st = mockState.upd || (mockState.upd = { mode: q.get("edition") === "desktop" ? "melden" : "auto", state: "rustig", live: q.has("live"), last_check: q.has("updates") ? new Date(Date.now() - 3 * 3600e3).toISOString() : "", total: q.has("updates") ? 6 : 0, security: q.has("updates") ? 3 : 0, removals: 0, reboot_needed: q.has("reboot"), error: "", lines: [],
+        packages: q.has("updates") ? [{ name: "chromium", new: "156.0.8078.130", security: true }, { name: "chromium-l10n", new: "156.0.8078.130", security: true }, { name: "libc6", new: "2.36-9+deb12u15", security: true }, { name: "linux-image-amd64", new: "6.12.99", security: false }, { name: "tzdata", new: "2025c", security: false }, { name: "fonts-liberation2", new: "2.1.5", security: false }] : [] });
+      if (body && body.mode) st.mode = body.mode;
+      if (body && body.action === "check") { st.last_check = new Date().toISOString(); st.lines = ["Controleren op updates ...", "Klaar."]; }
+      if (body && body.action === "install") { st.total = 0; st.security = 0; st.packages = []; st.lines = ["Updates geïnstalleerd."]; st.reboot_needed = true; }
+      return st;
+    }
+    if (path === "/api/audio") { if (body) { if (body.volume != null) mockState.vol = body.volume; if (body.mute != null) mockState.muted = body.mute; } return { available: true, volume: mockState.vol == null ? 60 : mockState.vol, muted: !!mockState.muted }; }
+    if (path === "/api/system") return { hostname: "vhnw-miner", os: "Debian GNU/Linux 12 (bookworm)", kernel: "6.12.95+deb12-amd64", live: true, cpus: 4, mem_mb: MOCK_LOWRAM ? 3596 : 15800, edition: MOCK_DESKTOP ? "desktop" : "miner", edition_label: MOCK_DESKTOP ? "VBNW Desktop" : "VHNW Mining-OS", can_lock: new URLSearchParams(location.search).has("canlock") };
+    if (path === "/api/apps/open") { mockState.apps = (mockState.apps || []).concat([{ id: "0x" + (100 + (mockState.apps || []).length), title: ({ handel: "Handelen · VBNW", forum: "Forum · VBNW", vbnw: "VBNW", hub: "Mining-hub", internet: "DuckDuckGo", bestanden: "vhnw", tekst: "Naamloos 1 - LibreOffice Writer", rekenblad: "Naamloos 1 - LibreOffice Calc" })[body.app] || body.app, kind: body.app === "bestanden" ? "files" : "", active: true }]); return { status: "gestart" }; }
     if (path === "/api/windows") return { windows: mockState.apps || [], available: true };
     if (path === "/api/windows/action") { if (body.id === "all") { mockState.apps = (mockState.apps || []).map((w) => ({ ...w, active: false })); return { status: "ok" }; } if (body.action === "close") mockState.apps = (mockState.apps || []).filter((w) => w.id !== body.id); return { status: "ok" }; }
     if (path === "/api/settings") return body ? { status: "opgeslagen", agent_restart: false } : mockState.settings;
@@ -78,10 +96,12 @@
     let cls = "dot";
     if (m.state === "actief") cls = "dot run"; else if (m.state === "fout") cls = "dot err"; else if (m.state === "herstarten" || m.state === "bezig met starten") cls = "dot wait";
     $("dot").className = cls; $("state").textContent = m.state || "onbekend";
-    $("tray-dot").className = cls;
+    const paused = !!m.paused_memory;   // geheugenwacht heeft het mijnen gepauzeerd
+    $("tray-dot").className = paused ? "dot wait" : cls;
     const hr = fmtHr(sum ? sum.hashrate_now : 0);
     $("hr").textContent = hr.n; $("hrunit").textContent = hr.u;
-    $("tray-hr").textContent = `${hr.n} ${hr.u}`;
+    $("tray-hr").textContent = paused ? "Gepauzeerd: weinig geheugen" : `${hr.n} ${hr.u}`;
+    $("tray-miner").title = paused ? "Mijnen is gepauzeerd omdat er te weinig werkgeheugen over was. Het gaat vanzelf verder als er weer ruimte is." : "Mijnen";
     $("shares").textContent = sum ? sum.shares_good : 0;
     $("restarts").textContent = m.restart_count || 0;
     $("uptime").textContent = m.running_secs ? fmtUptime(m.running_secs) : "—";
@@ -111,6 +131,90 @@
         bn.hidden = false;
       } else bn.hidden = true;
     } catch (e) { /* tijdelijk geen antwoord */ }
+  }
+
+  /* ---------- geluid ---------- */
+  let audio = { available: false, volume: 0, muted: false };
+  function paintVol() {
+    const b = $("tray-vol");
+    b.hidden = !audio.available;   // geen geluidskaart/PipeWire -> geen icoon
+    if (!audio.available) return;
+    b.textContent = ""; b.append(svg(audio.muted || audio.volume === 0 ? ICON.mute : ICON.vol));
+    b.title = audio.muted ? "Geluid uit" : `Volume ${audio.volume}%`;
+  }
+  async function pollAudio() { try { audio = await api("/api/audio"); } catch (e) { audio = { available: false, volume: 0, muted: false }; } paintVol(); }
+  function buildAudio(body) {
+    const msg = el("div"), val = el("b", { text: "" });
+    const slider = el("input", { type: "range", min: "0", max: "100", step: "1", "aria-label": "Volume", class: "vol-slider" });
+    const mute = el("button", { class: "btn", type: "button" });
+    const paint = () => { slider.value = audio.volume; val.textContent = audio.muted ? "uit" : audio.volume + "%"; mute.textContent = audio.muted ? "Geluid aanzetten" : "Dempen"; };
+    let t = null;
+    slider.addEventListener("input", () => { val.textContent = slider.value + "%"; clearTimeout(t); t = setTimeout(async () => { try { audio = await api("/api/audio", { volume: Number(slider.value), mute: false }); paintVol(); paint(); } catch (e) { setMsg(msg, "err", e.message); } }, 120); });
+    mute.addEventListener("click", async () => { try { audio = await api("/api/audio", { mute: !audio.muted }); paintVol(); paint(); setMsg(msg, "", ""); } catch (e) { setMsg(msg, "err", e.message); } });
+    body.append(el("div", { class: "vol-row" }, svg(ICON.vol), slider, val), el("div", { class: "row" }, mute), msg);
+    pollAudio().then(paint);
+  }
+
+  /* ---------- updates (Debian) ---------- */
+  // De agent draait als beheerder en haalt updates uitsluitend van Debian (apt controleert de handtekeningen).
+  // Een controle stuurt geen apparaat-ID of andere gegevens mee. Stand "uit": er gaat niets over het netwerk.
+  let upd = null;   // laatste status van /api/updates (null = niet beschikbaar op dit apparaat)
+  function ago(iso) {
+    if (!iso) return "nog nooit";
+    const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
+    return s < 90 ? "zojuist" : s < 5400 ? `${Math.round(s / 60)} minuten geleden` : s < 129600 ? `${Math.round(s / 3600)} uur geleden` : `${Math.round(s / 86400)} dagen geleden`;
+  }
+  function paintUpd() {
+    const b = $("tray-upd");
+    const need = upd && upd.mode !== "uit" && !upd.live && (upd.total > 0 || upd.reboot_needed);
+    b.hidden = !need;
+    if (!need) return;
+    b.textContent = ""; b.append(svg(ICON.download), el("span", { class: "badge" }));
+    b.title = upd.reboot_needed && !upd.total ? "Herstart nodig om een update af te maken" : `${upd.total} updates beschikbaar${upd.security ? `, waarvan ${upd.security} voor de beveiliging` : ""}`;
+  }
+  async function pollUpd() { try { upd = await api("/api/updates"); } catch (e) { upd = null; } paintUpd(); }
+  function buildUpdates(body) {
+    const stat = el("p", { class: "upd-stat" }), list = el("ul", { class: "upd-list" }), log = el("pre", { class: "log", hidden: true });
+    const btnCheck = el("button", { class: "btn", type: "button", text: "Nu controleren" }), btnInst = el("button", { class: "btn primary", type: "button", text: "Installeren" });
+    const btnBoot = el("button", { class: "btn", type: "button", text: "Nu herstarten", hidden: true, onclick: () => confirmModal("Opnieuw opstarten?", "Het apparaat start opnieuw op om de updates af te maken.", "Herstarten", () => power("reboot")) });
+    const msg = el("div"), modes = el("div", { class: "upd-modes", role: "radiogroup", "aria-label": "Updates" });
+    const MODES = [["auto", "Automatisch", "Beveiligingsupdates worden 's nachts vanzelf geïnstalleerd. Past bij een apparaat dat onbeheerd draait."],
+      ["melden", "Melden", "Het apparaat controleert dagelijks en laat in de taakbalk zien dat er updates zijn. Jij kiest wanneer je ze installeert."],
+      ["uit", "Uit, geen melding", "Er gaat niets over het netwerk. Alleen de knop “Nu controleren” doet iets."]];
+    const radios = MODES.map(([val, label, desc]) => {
+      const r = el("input", { type: "radio", name: "updmode", value: val });
+      r.addEventListener("change", async () => { try { upd = await api("/api/updates", { mode: val }); paint(); paintUpd(); setMsg(msg, "ok", "Bewaard."); } catch (e) { setMsg(msg, "err", e.message); paint(); } });
+      modes.append(el("label", { class: "upd-mode" }, r, el("span", {}, el("b", { text: label }), el("small", { text: desc }))));
+      return r;
+    });
+    async function act(action) { try { await api("/api/updates", { action }); setMsg(msg, "", ""); } catch (e) { setMsg(msg, "err", e.message); } await refresh(); }
+    btnCheck.addEventListener("click", () => act("check"));
+    btnInst.addEventListener("click", () => act("install"));
+    function paint() {
+      if (!upd) { stat.textContent = "Updates zijn op dit apparaat niet beschikbaar."; return; }
+      const busy = upd.state !== "rustig";
+      radios.forEach((r) => { r.checked = r.value === upd.mode; r.disabled = busy; });
+      let t;
+      if (upd.live) t = "Dit systeem draait van de USB-stick. Updates werken pas nadat je het op de schijf hebt geïnstalleerd.";
+      else if (upd.state === "controleren") t = "Bezig met controleren …";
+      else if (upd.state === "installeren") t = "Bezig met installeren. Schakel het apparaat niet uit.";
+      else t = `Laatste controle: ${ago(upd.last_check)}. ` + (!upd.last_check ? "Druk op “Nu controleren”." : upd.total ? `${upd.total} updates beschikbaar${upd.security ? `, waarvan ${upd.security} voor de beveiliging` : ""}.` : "Alles is bijgewerkt.");
+      stat.textContent = t;
+      btnCheck.disabled = busy || upd.live; btnInst.disabled = busy || upd.live || !upd.total || upd.removals > 0; btnBoot.hidden = !upd.reboot_needed;
+      list.textContent = "";
+      for (const p of (upd.packages || []).slice(0, 14)) list.append(el("li", {}, el("span", { text: p.name }), el("span", { class: p.security ? "sec" : "", text: p.security ? "beveiliging" : (p.new || "") })));
+      if ((upd.packages || []).length > 14) list.append(el("li", {}, el("span", { text: `en nog ${upd.packages.length - 14} meer` })));
+      list.hidden = !(upd.packages || []).length;
+      if (upd.removals > 0) setMsg(msg, "info", "Deze updates zouden pakketten verwijderen. Dat doen we niet vanzelf.");
+      if (upd.error) setMsg(msg, "err", upd.error);
+      log.hidden = !(upd.lines || []).length || upd.state === "rustig" && !upd.error; log.textContent = (upd.lines || []).slice(-40).join("\n"); log.scrollTop = log.scrollHeight;
+    }
+    async function refresh() { await pollUpd(); paint(); }
+    body.append(stat, el("div", { class: "row" }, btnCheck, btnInst, btnBoot), list, msg, log, el("h3", { text: "Wanneer controleren?" }), modes,
+      el("p", { class: "upd-priv", text: "Een controle is een gewoon downloadverzoek aan de Debian-servers. Er wordt geen apparaat-ID, naam of mining-gegevens meegestuurd." }));
+    refresh();
+    const timer = setInterval(refresh, 2500);
+    return () => clearInterval(timer);
   }
 
   /* ---------- klok ---------- */
@@ -185,7 +289,9 @@
   const APPS = [["handel", "Handelen", "handel"], ["forum", "Forum", "forum"], ["vbnw", "VBNW", "globe"], ["hub", "Mining-hub", "mining"], ["internet", "Internet", "compass"]];
   async function openApp(key) {
     closeStart();
-    const m = APP_TITLE[key], have = m && extWins.find((w) => m.test(w.title || ""));
+    // de bestandsbeheerder herkennen we aan zijn soort (zijn venstertitel is de mapnaam), de browser-apps aan hun titel
+    // kantoor: elke keer een nieuw document (de knoppen in de taakbalk wisselen tussen open documenten)
+    const m = APP_TITLE[key], have = (key === "tekst" || key === "rekenblad") ? null : key === "bestanden" ? extWins.find((w) => w.kind === "files") : (m && extWins.find((w) => m.test(w.title || "")));
     if (have) { try { await api("/api/windows/action", { id: have.id, action: "focus" }); } catch (e) { toast(e.message, "err"); } setTimeout(pollWindows, 300); return; }
     try { await api("/api/apps/open", { app: key }); toast("Openen…"); setTimeout(pollWindows, 1500); setTimeout(pollWindows, 4000); }
     catch (e) { toast(e.message, "err"); }
@@ -236,7 +342,9 @@
           el("label", { class: "field" }, el("span", { text: "Worker-naam" }), el("input", { type: "text", id: "s-worker", value: data.worker, spellcheck: "false", autocomplete: "off" })),
           el("label", { class: "field" }, el("span", { text: "Prestaties" }), perfSelect(),
             el("small", { text: "Minder kernen voor het mijnen laat meer ruimte voor handelen en browsen." })),
-          el("label", { class: "check" }, el("input", { type: "checkbox", id: "s-auto", checked: data.auto_start }), el("span", { text: "Mijnen starten zodra het apparaat aanstaat" })));
+          el("label", { class: "check" }, el("input", { type: "checkbox", id: "s-auto", checked: data.auto_start }), el("span", { text: "Mijnen starten zodra het apparaat aanstaat" })),
+          // weinig werkgeheugen: mijnen (RandomX) legt ruim 2 GB vast; dan hapert al het andere
+          ...((sysInfo.mem_mb > 0 && sysInfo.mem_mb < 5000) ? [msgBox("info", `Dit apparaat heeft weinig werkgeheugen (${(sysInfo.mem_mb / 1024).toFixed(1)} GB). Mijnen legt ruim 2 GB vast, dus browsen en video worden dan traag. Daarom start het mijnen hier niet vanzelf. Zet het alleen aan als je het apparaat vooral als miner gebruikt.`)] : []));
       } else {
         holder.append(
           el("label", { class: "field" }, el("span", { text: "Naam van dit apparaat" }), el("input", { type: "text", id: "s-name", value: data.device_name, maxlength: "40", autocomplete: "off" })),
@@ -345,10 +453,28 @@
       const conf = el("input", { type: "text", id: "i-conf", autocomplete: "off", placeholder: "Typ WISSEN" });
       const go = el("button", { class: "btn danger", type: "button", text: "Installeren", disabled: true });
       const log = el("pre", { class: "log", hidden: true, "aria-live": "polite" }); const msg = el("div");
-      conf.addEventListener("input", () => { go.disabled = conf.value !== "WISSEN"; });
+      // Desktop: een wachtwoord voor deze machine (nodig om bij het opstarten in te loggen)
+      const isDesk = sysInfo.edition === "desktop";
+      const pw1 = el("input", { type: "password", id: "i-pw1", autocomplete: "new-password", placeholder: "Minstens 8 tekens" });
+      const pw2 = el("input", { type: "password", id: "i-pw2", autocomplete: "new-password", placeholder: "Herhaal het wachtwoord" });
+      const pwMsg = el("div");
+      const ready = () => {
+        let pwOk = true;
+        if (isDesk) {
+          pwOk = pw1.value.length >= 8 && pw1.value === pw2.value;
+          setMsg(pwMsg, "", "");
+          if (pw1.value.length > 0 && pw1.value.length < 8) setMsg(pwMsg, "info", "Het wachtwoord moet minstens 8 tekens zijn.");
+          else if (pw2.value.length > 0 && pw1.value !== pw2.value) setMsg(pwMsg, "info", "De twee wachtwoorden zijn niet gelijk.");
+        }
+        go.disabled = !(conf.value === "WISSEN" && pwOk);
+      };
+      conf.addEventListener("input", ready); pw1.addEventListener("input", ready); pw2.addEventListener("input", ready);
       go.addEventListener("click", async () => {
-        go.disabled = true; conf.disabled = true; setMsg(msg, "info", "Installatie gestart. Dit duurt enkele minuten, schakel het apparaat niet uit.");
-        try { await api("/api/install/start", { disk: chosen, confirm: "WISSEN" }); } catch (e) { setMsg(msg, "err", e.message); go.disabled = false; conf.disabled = false; return; }
+        go.disabled = true; conf.disabled = true; pw1.disabled = true; pw2.disabled = true; setMsg(msg, "info", "Installatie gestart. Dit duurt enkele minuten, schakel het apparaat niet uit.");
+        const payload = { disk: chosen, confirm: "WISSEN" };
+        if (isDesk) payload.password = pw1.value;
+        try { await api("/api/install/start", payload); } catch (e) { setMsg(msg, "err", e.message); conf.disabled = false; pw1.disabled = false; pw2.disabled = false; ready(); return; }
+        pw1.value = ""; pw2.value = "";   // het wachtwoord hoeft niet langer in de pagina te staan
         log.hidden = false;
         timer = setInterval(async () => {
           try {
@@ -359,6 +485,9 @@
         }, 2000);
       });
       holder.append(el("p", { class: "msg err", text: "Let op: ALLES op de gekozen schijf wordt gewist." }), el("h3", { style: "margin-top:12px", text: "Kies de doelschijf" }), list,
+        ...(isDesk ? [el("h3", { style: "margin-top:12px", text: "Kies een wachtwoord" }),
+          el("p", { class: "msg info", text: "Hiermee log je in als je het apparaat opstart of het scherm is vergrendeld. Bewaar het goed: het kan niet worden hersteld." }),
+          el("label", { class: "field" }, el("span", { text: "Wachtwoord" }), pw1), el("label", { class: "field" }, el("span", { text: "Wachtwoord nog een keer" }), pw2), pwMsg] : []),
         el("label", { class: "field" }, el("span", { text: "Typ WISSEN om te bevestigen" }), conf), el("div", { class: "row" }, go), msg, log);
     }).catch((e) => { holder.textContent = ""; holder.append(msgBox("err", e.message)); });
     return () => { if (timer) clearInterval(timer); };
@@ -366,7 +495,7 @@
 
   /* ---------- venster: over ---------- */
   function buildAbout(body) {
-    const dl = el("dl", { class: "about" }); body.append(el("p", { class: "msg info", text: "VHNW Mining-OS, onderdeel van VBNW. Een community voor traders, beleggers en miners." }), dl);
+    const dl = el("dl", { class: "about" }); body.append(el("p", { class: "msg info", text: `${sysInfo.edition_label || "VHNW Mining-OS"}, onderdeel van VBNW. Een community voor traders, beleggers en miners.` }), dl);
     Promise.all([api("/api/system"), api("/api/status"), api("/api/net").catch(() => null)]).then(([sys, st, net]) => {
       const rows = [["Apparaat", sys.hostname], ["Systeem", sys.os], ["Kernel", sys.kernel], ["Netwerk", net ? (net.kind === "wifi" ? `WiFi ${net.ssid}` : net.kind === "ethernet" ? "Kabel" : "Geen") : "—"], ["IP-adres", net && net.ip ? net.ip : "—"],
         ["Pool", st.summary && st.summary.pool ? st.summary.pool : "—"], ["XMRig", st.summary && st.summary.version ? st.summary.version : "—"], ["Website", "vbnw.nl"]];
@@ -387,17 +516,19 @@
   function item(icon, label, onclick, extra, cls) { return el("button", { class: "sm-item " + (cls || ""), type: "button", role: "menuitem", onclick }, svg(ICON[icon]), el("span", { text: label }), extra || null); }
   function buildStart() {
     sm.textContent = "";
-    sm.append(el("div", { class: "sm-head" }, el("img", { src: "/icon.png", alt: "" }), el("div", {}, el("b", { text: "VHNW" }), el("small", { text: "Mining-OS" }))));
+    sm.append(el("div", { class: "sm-head" }, el("img", { src: "/icon.png", alt: "" }), el("div", {}, el("b", { text: "VHNW" }), el("small", { text: sysInfo.edition === "desktop" ? "Desktop" : "Mining-OS" }))));
     const toggle = el("span", { class: "sm-toggle" + (miningWanted ? " on" : "") });
     sm.append(item("mining", "Mijnen", async () => { try { await api(miningWanted ? "/api/stop" : "/api/start", {}); await pollStatus(); } catch (e) { confirmModal("Niet gelukt", e.message, "OK", () => {}); } }, toggle));
     sm.append(el("div", { class: "sm-sep" }));
-    for (const [key, label, icon] of APPS) sm.append(item(icon, label, () => openApp(key)));
+    for (const [key, label, icon] of APPS.concat(sysInfo.edition === "desktop" ? [["bestanden", "Bestanden", "folder"], ["tekst", "Tekstverwerker", "doc"], ["rekenblad", "Spreadsheet", "sheet"]] : [])) sm.append(item(icon, label, () => openApp(key)));
     sm.append(el("div", { class: "sm-sep" }));
     sm.append(item("settings", "Instellingen", () => openWin("settings", "Instellingen", buildSettings, 480)));
     sm.append(item("wifi", "WiFi", () => openWin("wifi", "WiFi", buildWifi, 460)));
+    if (upd) sm.append(item("download", "Updates", () => openWin("updates", "Updates", buildUpdates, 520)));
     if (sysInfo.live) sm.append(item("disk", "Installeren op schijf", () => openWin("install", "Installeren op schijf", buildInstall, 500)));
     sm.append(item("info", "Over VHNW", () => openWin("about", "Over VHNW", buildAbout, 440)));
     sm.append(el("div", { class: "sm-sep" }));
+    if (sysInfo.can_lock) sm.append(item("lock", "Vergrendelen", async () => { closeStart(); try { await api("/api/power", { action: "lock" }); } catch (e) { confirmModal("Niet gelukt", e.message, "OK", () => {}); } }));
     sm.append(item("restart", "Opnieuw opstarten", () => { closeStart(); confirmModal("Opnieuw opstarten?", "Het apparaat start opnieuw op en mijnt daarna vanzelf verder.", "Herstarten", () => power("reboot")); }));
     sm.append(item("power", "Uitzetten", () => { closeStart(); confirmModal("Uitzetten?", "Het apparaat wordt afgesloten. Het mijnen stopt tot je hem weer aanzet.", "Uitzetten", () => power("poweroff"), true); }, null, "danger"));
   }
@@ -408,14 +539,18 @@
   document.addEventListener("pointerdown", (e) => { if (!sm.hidden && !sm.contains(e.target) && !$("startbtn").contains(e.target)) closeStart(); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeStart(); const m = $("modal"); if (!m.hidden && m.querySelector(".btn")) m.hidden = true; } });
   $("tray-net").addEventListener("click", () => openWin("wifi", "WiFi", buildWifi, 460));
+  $("tray-vol").addEventListener("click", () => openWin("audio", "Geluid", buildAudio, 360));
+  $("tray-upd").addEventListener("click", () => openWin("updates", "Updates", buildUpdates, 520));
   $("tray-miner").addEventListener("click", () => openWin("settings", "Instellingen", buildSettings, 480));
   $("banner-btn").addEventListener("click", () => openWin("wifi", "WiFi", buildWifi, 460));
 
   /* ---------- start ---------- */
-  api("/api/system").then((s) => { sysInfo = s; }).catch(() => {});
+  api("/api/system").then((s) => { sysInfo = s; if (s.edition_label) document.title = s.edition_label; }).catch(() => {});
   tickClock(); setInterval(tickClock, 1000);
   pollStatus(); setInterval(pollStatus, 2000);
   pollNet(); setInterval(pollNet, 8000);
+  pollAudio(); setInterval(pollAudio, 10000);
+  pollUpd(); setInterval(pollUpd, 60000);
   pollWindows(); setInterval(pollWindows, 3000);
   if (MOCK && new URLSearchParams(location.search).get("open")) { for (const id of new URLSearchParams(location.search).get("open").split(",")) {
     ({ settings: () => openWin("settings", "Instellingen", buildSettings, 480), wifi: () => openWin("wifi", "WiFi", buildWifi, 460), install: () => openWin("install", "Installeren op schijf", buildInstall, 500), about: () => openWin("about", "Over VHNW", buildAbout, 440), start: () => { buildStart(); sm.hidden = false; } })[id]?.();

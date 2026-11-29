@@ -31,6 +31,13 @@ apps = """<applications>
       <maximized>yes</maximized>
       <focus>yes</focus>
     </application>
+    <!-- LibreOffice (Desktop): alleen de hoofdvensters gemaximaliseerd; dialoogvensters (type dialog) blijven gewoon klein -->
+    <application class="libreoffice-*" type="normal">
+      <layer>normal</layer>
+      <decor>yes</decor>
+      <maximized>yes</maximized>
+      <focus>yes</focus>
+    </application>
   </applications>"""
 src, n = re.subn(r"<applications>.*?</applications>", apps, src, flags=re.S)
 assert n == 1, "applications niet gevonden"

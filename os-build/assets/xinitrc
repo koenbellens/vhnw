@@ -2,13 +2,22 @@
 # VHNW Mining-OS: toon het bureaublad schermvullend op het scherm van het apparaat.
 
 # Log de start naar het home van de gebruiker (voor debuggen via SSH).
-exec >"$HOME/kiosk.log" 2>&1
+exec >"$HOME/.kiosk.log" 2>&1   # verborgen: in de Desktop-uitvoering ziet de gebruiker zijn thuismap in Bestanden
 echo "=== bureaublad gestart $(date) ==="
 
-# Geen schermbeveiliging / energiebesparing: het scherm moet altijd aanblijven.
-xset s off
-xset -dpms
-xset s noblank
+if [ -f /etc/vhnw/can-lock ]; then
+	# Geïnstalleerd Desktop-systeem met een wachtwoord: scherm vergrendelen na 10 minuten (en bij dichtklappen/slaapstand), uit na 20 minuten.
+	# xss-lock roept bij een vergrendelverzoek (ook "Vergrendelen" in het startmenu) het inlogscherm van lightdm aan.
+	xset s 600 600
+	xset +dpms
+	xset dpms 0 0 1200
+	xss-lock --transfer-sleep-lock -- dm-tool lock &
+else
+	# Mining-uitvoering of live-USB: geen schermbeveiliging / energiebesparing, het scherm moet altijd aanblijven.
+	xset s off
+	xset -dpms
+	xset s noblank
+fi
 
 # Muiscursor verbergen na 3 seconden stilstand; hij verschijnt weer zodra je de muis beweegt.
 unclutter -idle 3 &

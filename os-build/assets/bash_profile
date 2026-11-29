@@ -1,5 +1,6 @@
 # Start het bureaublad automatisch bij inloggen op tty1 (het scherm van het apparaat zelf).
 # Op andere tty's / via SSH gebeurt dit niet, zodat debuggen en WiFi-instellen (tty2) gewoon kan.
-if [ -z "$DISPLAY" ] && [ "$(tty)" = "/dev/tty1" ]; then
+# Niet in de Desktop-uitvoering: daar start lightdm het bureaublad (met inlogscherm); een tweede X-server op tty1 zou er dubbel naast draaien.
+if [ -z "$DISPLAY" ] && [ "$(tty)" = "/dev/tty1" ] && [ "$(cat /etc/vhnw/edition 2>/dev/null)" != "desktop" ]; then
 	exec startx
 fi

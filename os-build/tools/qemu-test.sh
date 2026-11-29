@@ -23,6 +23,7 @@ start)
 		-device qemu-xhci -device usb-tablet -drive if=none,id=usb0,format=raw,readonly=on,file="$2" \
 		-device usb-storage,drive=usb0,bootindex=1 "${EXTRA[@]}" \
 		-nic user,model=virtio-net-pci,hostfwd=tcp::2222-:22,hostfwd=tcp::8420-:8420 \
+		-audiodev none,id=snd0 -device intel-hda -device hda-duplex,audiodev=snd0 \
 		-vga std -display none -monitor unix:$MON,server,nowait \
 		-serial file:$O/serial.log -daemonize
 	echo started

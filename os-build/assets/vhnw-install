@@ -15,6 +15,9 @@ set -euo pipefail
 
 ORIG_ARGS=("$@")
 HOSTNAME_NEW="vhnw-miner"
+# Uitvoering van dit systeem (miner of desktop). De Desktop-uitvoering krijgt na installatie een wachtwoord en een inlogscherm.
+EDITION="$(cat /etc/vhnw/edition 2>/dev/null || echo miner)"
+NEWPW=""
 DRY_RUN=0
 DISK=""
 TARGET="/mnt/vhnw-target"
@@ -107,6 +110,11 @@ if [ "$DRY_RUN" != 1 ]; then
 	printf 'Typ WISSEN om door te gaan: '
 	read -r ans
 	[ "$ans" = "WISSEN" ] || die "afgebroken"
+	if [ "$EDITION" = desktop ]; then
+		# Het wachtwoord van de gebruiker "vhnw" op de geïnstalleerde machine. Via stdin (nooit als argument: dat is zichtbaar voor andere processen).
+		if [ -t 0 ]; then read -rs -p "Kies een wachtwoord voor dit apparaat (8 tot 128 tekens): " NEWPW; echo; else read -r NEWPW || true; fi
+		{ [ "${#NEWPW}" -ge 8 ] && [ "${#NEWPW}" -le 128 ]; } || die "het wachtwoord moet 8 tot 128 tekens lang zijn"
+	fi
 fi
 
 cleanup() { set +e; umount -R "$TARGET" 2>/dev/null || umount -lR "$TARGET" 2>/dev/null; }
@@ -197,6 +205,22 @@ if [ "$EFI" = 1 ] && [ -d /sys/firmware/efi/efivars ]; then
 	run "mount --bind /sys/firmware/efi/efivars $TARGET/sys/firmware/efi/efivars || true"
 fi
 
+if [ "$EDITION" = desktop ] && [ "$DRY_RUN" != 1 ]; then
+	say "Wachtwoord instellen en inloggen aanzetten ..."
+	printf 'vhnw:%s\n' "$NEWPW" | chroot "$TARGET" chpasswd
+	NEWPW=""
+	# Op de live-USB logt het systeem vanzelf in (uitproberen); op de geïnstalleerde machine vraagt het inlogscherm om het wachtwoord.
+	rm -f "$TARGET/etc/lightdm/lightdm.conf.d/50-vhnw-live.conf"
+	# live-config zet bij het opstarten zelf ook autologin-user in /etc/lightdm/lightdm.conf; dat is mee-gekopieerd en moet weg
+	sed -i -E '/^autologin-(user|user-timeout|session)=/d' "$TARGET/etc/lightdm/lightdm.conf" 2>/dev/null || true
+	if grep -rqE '^[[:space:]]*autologin-user[[:space:]]*=' "$TARGET/etc/lightdm/"; then die "automatisch inloggen staat nog aan"; fi
+	# de hulpconsole (tty2, Ctrl+Alt+F2) logt op de live-USB vanzelf in; op de geïnstalleerde machine zou dat het wachtwoord omzeilen
+	rm -rf "$TARGET/etc/systemd/system/getty@tty2.service.d" "$TARGET/etc/systemd/system/autovt@tty2.service.d" "$TARGET/etc/systemd/system/getty@tty1.service.d"
+	if grep -rqs -- '--autologin' "$TARGET/etc/systemd/system/" 2>/dev/null; then die "automatisch inloggen op een tekstconsole staat nog aan"; fi
+	: > "$TARGET/etc/vhnw/can-lock"   # nu het account een wachtwoord heeft mag het scherm vergrendelen
+	[ -s "$TARGET/etc/shadow" ] && grep -q '^vhnw:[^!*]' "$TARGET/etc/shadow" || die "het wachtwoord is niet ingesteld"
+fi
+
 say "Live-pakketten uit doelsysteem verwijderen ..."
 run "chroot $TARGET env DEBIAN_FRONTEND=noninteractive apt-get -y --purge remove live-boot live-boot-initramfs-tools live-config live-config-systemd live-tools >/dev/null 2>&1 || true"
 
@@ -225,5 +249,9 @@ cleanup
 echo
 say "KLAAR - VHNW Mining-OS staat op $DISK."
 echo "    Zet de machine uit, haal de USB eruit, start opnieuw op."
-echo "    Hij boot nu van de interne schijf in dezelfde kiosk."
+if [ "$EDITION" = desktop ]; then
+	echo "    Hij boot nu van de interne schijf en vraagt bij het opstarten om je wachtwoord (gebruiker: vhnw)."
+else
+	echo "    Hij boot nu van de interne schijf in dezelfde kiosk."
+fi
 echo "    WiFi staat al goed: het netwerk gaat mee. Wijzigen kan via Start > WiFi."

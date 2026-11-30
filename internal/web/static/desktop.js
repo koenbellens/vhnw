@@ -669,7 +669,7 @@
   function item(icon, label, onclick, extra, cls) { return el("button", { class: "sm-item " + (cls || ""), type: "button", role: "menuitem", onclick }, svg(ICON[icon]), el("span", { text: label }), extra || null); }
   function buildStart() {
     sm.textContent = "";
-    sm.append(el("div", { class: "sm-head" }, el("img", { src: "/icon.png", alt: "" }), el("div", {}, el("b", { text: "VHNW" }), el("small", { text: sysInfo.edition === "desktop" ? "Desktop" : "Mining-OS" }))));
+    sm.append(el("div", { class: "sm-head" }, el("img", { src: "/icon.png", alt: "" }), el("div", {}, el("b", { text: sysInfo.edition === "desktop" ? "VBNW" : "VHNW" }), el("small", { text: sysInfo.edition === "desktop" ? "Desktop" : "Mining-OS" }))));
     const toggle = el("span", { class: "sm-toggle" + (miningWanted ? " on" : "") });
     sm.append(item("mining", "Mijnen", async () => { try { await api(miningWanted ? "/api/stop" : "/api/start", {}); await pollStatus(); } catch (e) { confirmModal("Niet gelukt", e.message, "OK", () => {}); } }, toggle));
     sm.append(el("div", { class: "sm-sep" }));
@@ -700,7 +700,7 @@
   $("banner-btn").addEventListener("click", () => openWin("wifi", "WiFi", buildWifi, 460));
 
   /* ---------- start ---------- */
-  api("/api/system").then((s) => { sysInfo = s; if (s.edition_label) document.title = s.edition_label; document.body.classList.toggle("edition-desktop", s.edition === "desktop"); }).catch(() => {});
+  api("/api/system").then((s) => { sysInfo = s; if (s.edition_label) document.title = s.edition_label; document.body.classList.toggle("edition-desktop", s.edition === "desktop"); if (s.edition === "desktop") { const br = document.querySelector(".brand"); if (br && br.firstChild) br.firstChild.nodeValue = "VBNW"; } }).catch(() => {});
   tickClock(); setInterval(tickClock, 1000);
   pollStatus(); setInterval(pollStatus, 2000);
   pollNet(); setInterval(pollNet, 8000);

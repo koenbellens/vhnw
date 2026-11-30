@@ -700,7 +700,7 @@
   $("banner-btn").addEventListener("click", () => openWin("wifi", "WiFi", buildWifi, 460));
 
   /* ---------- start ---------- */
-  api("/api/system").then((s) => { sysInfo = s; if (s.edition_label) document.title = s.edition_label; document.body.classList.toggle("edition-desktop", s.edition === "desktop"); if (s.edition === "desktop") { const br = document.querySelector(".brand"); if (br && br.firstChild) br.firstChild.nodeValue = "VBNW"; } }).catch(() => {});
+  api("/api/system").then((s) => { sysInfo = s; if (s.edition_label) document.title = s.edition_label; document.body.classList.toggle("edition-desktop", s.edition === "desktop"); if (s.edition === "desktop") { const br = document.querySelector(".brand"); if (br && br.firstChild) br.firstChild.nodeValue = "VBNW"; const sm = br && br.querySelector("small"); if (sm) sm.textContent = "Mining · Trading · Growth"; } }).catch(() => {});
   tickClock(); setInterval(tickClock, 1000);
   pollStatus(); setInterval(pollStatus, 2000);
   pollNet(); setInterval(pollNet, 8000);

@@ -44,6 +44,17 @@ input, select { font: inherit; color: inherit; }
 .pool { margin-top: 3.5vh; color: var(--muted); font-size: clamp(12px, 1.2vw, 17px); }
 .pool b { color: var(--txt); font-weight: 600; }
 
+/* Desktop-uitvoering: de mining-cijfers klein in de hoek linksboven, niet groot midden op het bureaublad */
+body.edition-desktop .stage { inset: 10px auto auto 14px; align-items: flex-start; justify-content: flex-start; text-align: left; padding: 0; }
+body.edition-desktop .hero { flex-direction: row; align-items: baseline; gap: 6px; margin-bottom: 6px; }
+body.edition-desktop .hr { font-size: 24px; filter: none; }
+body.edition-desktop .hr-unit { font-size: 12px; margin: 0; letter-spacing: 1px; }
+body.edition-desktop .stats { gap: 16px; justify-content: flex-start; }
+body.edition-desktop .stat { min-width: 0; }
+body.edition-desktop .stat .k { font-size: 9px; letter-spacing: .5px; }
+body.edition-desktop .stat .v { font-size: 13px; margin-top: 2px; }
+body.edition-desktop .pool { margin-top: 6px; font-size: 10px; }
+
 .banner { position: absolute; top: 12px; right: 12px; z-index: 5; display: flex; align-items: center; gap: 12px; padding: 10px 14px;
   background: rgba(240,165,0,.14); border: 1px solid rgba(240,165,0,.5); border-radius: 10px; font-size: 14px; }
 .banner button { background: var(--warn); color: #1a1200; border: 0; border-radius: 8px; padding: 6px 12px; font-weight: 600; }

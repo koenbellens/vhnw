@@ -700,7 +700,7 @@
   $("banner-btn").addEventListener("click", () => openWin("wifi", "WiFi", buildWifi, 460));
 
   /* ---------- start ---------- */
-  api("/api/system").then((s) => { sysInfo = s; if (s.edition_label) document.title = s.edition_label; }).catch(() => {});
+  api("/api/system").then((s) => { sysInfo = s; if (s.edition_label) document.title = s.edition_label; document.body.classList.toggle("edition-desktop", s.edition === "desktop"); }).catch(() => {});
   tickClock(); setInterval(tickClock, 1000);
   pollStatus(); setInterval(pollStatus, 2000);
   pollNet(); setInterval(pollNet, 8000);

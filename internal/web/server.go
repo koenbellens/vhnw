@@ -68,6 +68,8 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("/api/windows/action", localOnly(s.handleWindowAction))
 	s.mux.HandleFunc("/api/power", localOnly(s.handlePower))
 	s.mux.HandleFunc("/api/audio", localOnly(s.handleAudio))
+	s.mux.HandleFunc("/api/battery", localOnly(s.handleBattery))
+	s.mux.HandleFunc("/api/brightness", localOnly(s.handleBrightness))
 	s.mux.HandleFunc("/api/screens", localOnly(s.handleScreens))
 	s.mux.HandleFunc("/api/updates", localOnly(s.handleUpdates))
 	s.mux.HandleFunc("/api/agent/restart", localOnly(s.handleAgentRestart))

@@ -45,5 +45,16 @@ assert n == 1, "applications niet gevonden"
 # 3) een desktop, Alt+Tab blijft werken
 src = re.sub(r"<number>\d+</number>", "<number>1</number>", src, count=1)
 
+# 4) volume- en helderheidstoetsen (bijv. de bovenste toetsenrij van een Chromebook)
+keys = ""
+for key, arg in [("XF86AudioRaiseVolume", "vol-up"), ("XF86AudioLowerVolume", "vol-down"), ("XF86AudioMute", "vol-mute"),
+                 ("XF86MonBrightnessUp", "bright-up"), ("XF86MonBrightnessDown", "bright-down")]:
+    keys += ('  <keybind key="%s">
+    <action name="Execute"><command>/usr/local/bin/vhnw-key %s</command></action>
+  </keybind>
+' % (key, arg))
+src, n = re.subn(r"</keyboard>", keys + "</keyboard>", src, count=1)
+assert n == 1, "keyboard niet gevonden"
+
 open(sys.argv[1], "w", encoding="utf-8").write(src)
 print("rc.xml geschreven:", sys.argv[1], len(src), "bytes")

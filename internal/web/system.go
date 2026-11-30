@@ -64,6 +64,8 @@ type netInfo struct {
 
 func (s *Server) handleNet(w http.ResponseWriter, r *http.Request) {
 	info := netInfo{Kind: "none"}
+	wifiDev := ""
+	ethDevs := map[string]bool{}
 	if out, err := run(4*time.Second, "nmcli", "-t", "-f", "DEVICE,TYPE,STATE,CONNECTION", "device"); err == nil {
 		for _, line := range strings.Split(out, "\n") {
 			f := splitTerse(line)
@@ -75,10 +77,12 @@ func (s *Server) handleNet(w http.ResponseWriter, r *http.Request) {
 				info.WifiDevice = true
 				if f[2] == "connected" {
 					info.SSID = f[3]
+					wifiDev = f[0]
 				}
 			case "ethernet":
 				if f[2] == "connected" {
 					info.Ethernet = true
+					ethDevs[f[0]] = true
 				}
 			}
 		}
@@ -88,6 +92,16 @@ func (s *Server) handleNet(w http.ResponseWriter, r *http.Request) {
 		info.Kind = "ethernet"
 	case info.SSID != "":
 		info.Kind = "wifi"
+	}
+	// Is er zowel een kabel als WiFi, dan bepaalt de route naar het internet welke van de twee telt (en welk IP-adres getoond wordt).
+	routeDev, routeIP := defaultRoute()
+	if routeDev != "" {
+		switch {
+		case ethDevs[routeDev]:
+			info.Kind = "ethernet"
+		case routeDev == wifiDev && info.SSID != "":
+			info.Kind = "wifi"
+		}
 	}
 	if info.Kind == "wifi" {
 		if out, err := run(4*time.Second, "nmcli", "-t", "-f", "IN-USE,SIGNAL", "device", "wifi", "list", "--rescan", "no"); err == nil {
@@ -100,12 +114,33 @@ func (s *Server) handleNet(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	if out, err := run(2*time.Second, "hostname", "-I"); err == nil {
+	if routeIP != "" {
+		info.IP = routeIP
+	} else if out, err := run(2*time.Second, "hostname", "-I"); err == nil {
 		if ips := strings.Fields(out); len(ips) > 0 {
 			info.IP = ips[0]
 		}
 	}
 	writeJSON(w, http.StatusOK, info)
+}
+
+var routeGetRe = regexp.MustCompile(`\bdev (\S+).*\bsrc (\S+)`)
+
+// parseRouteGet haalt apparaat en bronadres uit de uitvoer van "ip route get".
+func parseRouteGet(out string) (dev, ip string) {
+	if m := routeGetRe.FindStringSubmatch(out); m != nil {
+		return m[1], m[2]
+	}
+	return "", ""
+}
+
+// defaultRoute geeft het netwerkapparaat en het IP-adres waarmee dit apparaat het internet bereikt.
+func defaultRoute() (dev, ip string) {
+	out, err := run(2*time.Second, "ip", "-4", "route", "get", "1.1.1.1")
+	if err != nil {
+		return "", ""
+	}
+	return parseRouteGet(out)
 }
 
 type wifiNet struct {

@@ -1,0 +1,11 @@
+#!/bin/sh
+# vhnw-key - de volume- en helderheidstoetsen (bijv. de bovenste rij van een Chromebook) laten werken.
+# Wordt door openbox aangeroepen (zie make-rc.py). Volume gaat rechtstreeks via PipeWire; helderheid via de agent (die mag het scherm regelen).
+case "$1" in
+	vol-up)     wpctl set-mute @DEFAULT_AUDIO_SINK@ 0; wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+ ;;
+	vol-down)   wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%- ;;
+	vol-mute)   wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle ;;
+	bright-up)  curl -s -m 3 -X POST -H 'Content-Type: application/json' -d '{"delta":10}' http://localhost:8420/api/brightness >/dev/null ;;
+	bright-down) curl -s -m 3 -X POST -H 'Content-Type: application/json' -d '{"delta":-10}' http://localhost:8420/api/brightness >/dev/null ;;
+	*) echo "gebruik: vhnw-key vol-up|vol-down|vol-mute|bright-up|bright-down" >&2; exit 2 ;;
+esac

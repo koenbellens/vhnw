@@ -151,7 +151,7 @@ echo "$EDITION" > "$INC/etc/vhnw/edition"
 
 install -m 755 "$SRC/out/vhnw-agent" "$INC/usr/local/bin/vhnw-agent"
 install -m 755 "$SRC/out/xmrig" "$INC/usr/local/bin/xmrig"
-for f in wifi batterij; do install -m 755 "$SRC/assets/$f" "$INC/usr/local/bin/$f"; done
+for f in wifi batterij vhnw-key; do install -m 755 "$SRC/assets/$f" "$INC/usr/local/bin/$f"; done
 # het installatiescript onderhouden we zelf (build/files/vhnw-install), niet meer de gered kopie
 install -m 755 "$ASSETS/vhnw-install" "$INC/usr/local/bin/vhnw-install"
 

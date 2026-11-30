@@ -31,6 +31,8 @@
     wifi: '<path d="M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M12 20h.01M2 9a15 15 0 0 1 20 0"/>',
     disk: '<rect x="3" y="14" width="18" height="6" rx="2"/><path d="M5 14l2-9h10l2 9M7 17h.01"/>',
     info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
+    battery: '<rect x="2" y="8" width="17" height="9" rx="2"/><path d="M21 11v3M5 11v3"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
     screens: '<rect x="2" y="4" width="13" height="9" rx="1"/><rect x="9" y="10" width="13" height="9" rx="1"/>',
     power: '<path d="M12 3v9M6.4 6.6a8 8 0 1 0 11.2 0"/>',
     restart: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/>',
@@ -64,6 +66,11 @@
       if (body && body.action === "check") { st.last_check = new Date().toISOString(); st.lines = ["Controleren op updates ...", "Klaar."]; }
       if (body && body.action === "install") { st.total = 0; st.security = 0; st.packages = []; st.lines = ["Updates geïnstalleerd."]; st.reboot_needed = true; }
       return st;
+    }
+    if (path === "/api/battery" || path === "/api/brightness") {
+      const q = new URLSearchParams(location.search);
+      if (body && body.percent != null) mockState.light = body.percent;
+      return { present: q.has("bat"), percent: 78, status: "discharging", ac: false, minutes: 245, has_light: q.has("bat"), light: mockState.light == null ? 60 : mockState.light };
     }
     if (path === "/api/screens") {
       const q = new URLSearchParams(location.search);
@@ -175,6 +182,37 @@
     };
     body.append(el("div", { class: "vol-row" }, svg(ICON.vol), slider, val), el("div", { class: "row" }, mute), outRow, msg);
     pollAudio().then(() => { paint(); paintSinks(); });
+  }
+
+  /* ---------- batterij en helderheid ---------- */
+  let bat = { present: false, has_light: false };
+  const STATUS_NL = { charging: "Aan het laden", discharging: "Op de accu", full: "Vol", unknown: "" };
+  const minText = (m) => (m > 0 ? `${Math.floor(m / 60)} u ${String(m % 60).padStart(2, "0")} min` : "");
+  function paintBat() {
+    const b = $("tray-bat");
+    b.hidden = !bat.present;   // geen accu (desktop-pc) -> geen icoon
+    if (!bat.present) return;
+    b.textContent = "";
+    b.append(svg(ICON.battery), el("span", { text: bat.percent + "%" }));
+    const t = minText(bat.minutes);
+    b.title = `Batterij ${bat.percent}%` + (STATUS_NL[bat.status] ? " · " + STATUS_NL[bat.status] : "") + (t ? " · nog " + t : "");
+    b.classList.toggle("low", bat.status === "discharging" && bat.percent <= 15);
+  }
+  async function pollBat() { try { bat = await api("/api/battery"); } catch (e) { bat = { present: false, has_light: false }; } paintBat(); }
+  function buildEnergy(body) {
+    const msg = el("div"), info = el("p", { class: "hint" }), val = el("b", { text: "" });
+    const slider = el("input", { type: "range", min: "5", max: "100", step: "1", "aria-label": "Helderheid van het scherm", class: "vol-slider" });
+    const lightRow = el("div", { class: "vol-row" }, svg(ICON.sun), slider, val);
+    const paint = () => {
+      lightRow.hidden = !bat.has_light;
+      const t = minText(bat.minutes);
+      info.textContent = bat.present ? `Batterij ${bat.percent}%` + (bat.ac ? " · netstroom aangesloten" : "") + (STATUS_NL[bat.status] ? " · " + STATUS_NL[bat.status] : "") + (t ? ` · ${bat.status === "charging" ? "vol over" : "nog"} ${t}` : "") : "Geen batterij gevonden.";
+      slider.value = bat.light; val.textContent = bat.light + "%";
+    };
+    let t = null;
+    slider.addEventListener("input", () => { val.textContent = slider.value + "%"; clearTimeout(t); t = setTimeout(async () => { try { bat = await api("/api/brightness", { percent: Number(slider.value) }); paintBat(); paint(); } catch (e) { setMsg(msg, "err", e.message); } }, 120); });
+    body.append(info, lightRow, msg);
+    pollBat().then(paint);
   }
 
   /* ---------- schermen ---------- */
@@ -609,6 +647,7 @@
   document.addEventListener("pointerdown", (e) => { if (!sm.hidden && !sm.contains(e.target) && !$("startbtn").contains(e.target)) closeStart(); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeStart(); const m = $("modal"); if (!m.hidden && m.querySelector(".btn")) m.hidden = true; } });
   $("tray-net").addEventListener("click", () => openWin("wifi", "WiFi", buildWifi, 460));
+  $("tray-bat").addEventListener("click", () => openWin("energy", "Batterij en scherm", buildEnergy, 380));
   $("tray-vol").addEventListener("click", () => openWin("audio", "Geluid", buildAudio, 360));
   $("tray-upd").addEventListener("click", () => openWin("updates", "Updates", buildUpdates, 520));
   $("tray-miner").addEventListener("click", () => openWin("settings", "Instellingen", buildSettings, 480));
@@ -620,6 +659,7 @@
   pollStatus(); setInterval(pollStatus, 2000);
   pollNet(); setInterval(pollNet, 8000);
   pollAudio(); setInterval(pollAudio, 10000);
+  pollBat(); setInterval(pollBat, 15000);
   pollScreens(); setInterval(pollScreens, 5000);
   pollUpd(); setInterval(pollUpd, 60000);
   pollWindows(); setInterval(pollWindows, 3000);

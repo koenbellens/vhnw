@@ -1,0 +1,12 @@
+#!/bin/sh
+# Het inlogscherm (lightdm) komt altijd op het ingebouwde scherm, ook als er een tweede scherm aangesloten is
+# (dat scherm kan uit staan, waardoor je het inlogscherm anders niet ziet). Na het inloggen zet de agent het
+# tweede scherm weer aan zoals ingesteld (links of rechts). Draait als root, met DISPLAY van lightdm.
+Q=$(xrandr --query 2>/dev/null) || exit 0
+INT=$(printf '%s\n' "$Q" | awk '$2=="connected" && $1 ~ /^(eDP|LVDS|DSI)/ {print $1; exit}')
+[ -n "$INT" ] || exit 0
+xrandr --output "$INT" --auto --primary --pos 0x0
+printf '%s\n' "$Q" | awk -v i="$INT" '$2=="connected" && $1!=i {print $1}' | while read -r o; do
+	xrandr --output "$o" --off
+done
+exit 0

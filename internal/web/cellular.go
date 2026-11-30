@@ -30,6 +30,8 @@ type cellState struct {
 	Connected bool   `json:"connected"`
 	IP        string `json:"ip,omitempty"`
 	APN       string `json:"apn"`
+	User      string `json:"user"`     // gebruikersnaam van de provider (indien ingesteld)
+	HasPass   bool   `json:"has_pass"` // er is een wachtwoord opgeslagen (het wachtwoord zelf geven we nooit terug)
 }
 
 type mmcliOut struct {
@@ -105,6 +107,12 @@ func readCellular() cellState {
 		return cellState{APN: defaultAPN}
 	}
 	st.APN = cellAPN()
+	if u, err := run(3*time.Second, "nmcli", "-g", "gsm.username", "connection", "show", cellConn); err == nil && u != "--" {
+		st.User = u
+	}
+	if p, err := run(3*time.Second, "nmcli", "-s", "-g", "gsm.password", "connection", "show", cellConn); err == nil && p != "" && p != "--" {
+		st.HasPass = true
+	}
 	if dev, up := gsmDevice(); dev != "" {
 		st.Connected = up
 		if up {
@@ -119,13 +127,34 @@ func readCellular() cellState {
 	return st
 }
 
-// ensureCellConn maakt de verbinding aan (zonder automatisch starten) of past de APN aan.
-func ensureCellConn(apn string) error {
+// loginOK: gebruikersnaam of wachtwoord van de provider; geen stuurtekens, maximaal 64 tekens.
+func loginOK(s string) bool {
+	if len(s) > 64 {
+		return false
+	}
+	for _, r := range s {
+		if r < 0x20 || r == 0x7f {
+			return false
+		}
+	}
+	return true
+}
+
+// ensureCellConn maakt de verbinding aan (zonder automatisch starten) of past de gegevens aan.
+// user en pass: nil = ongewijzigd laten, "" = wissen.
+func ensureCellConn(apn string, user, pass *string) error {
+	args := []string{"gsm.apn", apn, "connection.autoconnect", "no"}
+	if user != nil {
+		args = append(args, "gsm.username", *user)
+	}
+	if pass != nil {
+		args = append(args, "gsm.password", *pass, "gsm.password-flags", "0")
+	}
 	if _, err := run(3*time.Second, "nmcli", "-g", "connection.id", "connection", "show", cellConn); err != nil {
-		_, err := run(10*time.Second, "nmcli", "connection", "add", "type", "gsm", "con-name", cellConn, "ifname", "*", "apn", apn, "connection.autoconnect", "no")
+		_, err := run(10*time.Second, "nmcli", append([]string{"connection", "add", "type", "gsm", "con-name", cellConn, "ifname", "*"}, args...)...)
 		return err
 	}
-	_, err := run(10*time.Second, "nmcli", "connection", "modify", cellConn, "gsm.apn", apn, "connection.autoconnect", "no")
+	_, err := run(10*time.Second, "nmcli", append([]string{"connection", "modify", cellConn}, args...)...)
 	return err
 }
 
@@ -137,8 +166,10 @@ func (s *Server) handleCellular(w http.ResponseWriter, r *http.Request) {
 		var in struct {
 			Enable *bool   `json:"enable"`
 			APN    *string `json:"apn"`
+			User   *string `json:"user"`
+			Pass   *string `json:"password"`
 		}
-		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 512)).Decode(&in); err != nil || (in.Enable == nil && in.APN == nil) {
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&in); err != nil || (in.Enable == nil && in.APN == nil && in.User == nil && in.Pass == nil) {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "ongeldige invoer"})
 			return
 		}
@@ -155,12 +186,16 @@ func (s *Server) handleCellular(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
+		if (in.User != nil && !loginOK(*in.User)) || (in.Pass != nil && !loginOK(*in.Pass)) {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "ongeldige gebruikersnaam of wachtwoord (maximaal 64 tekens)"})
+			return
+		}
 		if in.Enable != nil && *in.Enable {
 			if cur.NoSIM || cur.Locked {
 				writeJSON(w, http.StatusConflict, map[string]string{"error": "de simkaart ontbreekt of heeft een pincode"})
 				return
 			}
-			if err := ensureCellConn(apn); err != nil {
+			if err := ensureCellConn(apn, in.User, in.Pass); err != nil {
 				writeJSON(w, http.StatusBadGateway, map[string]string{"error": "4G-verbinding aanmaken mislukt"})
 				return
 			}
@@ -170,7 +205,7 @@ func (s *Server) handleCellular(w http.ResponseWriter, r *http.Request) {
 			}
 		} else if in.Enable != nil {
 			_, _ = run(15*time.Second, "nmcli", "connection", "down", cellConn)
-		} else if err := ensureCellConn(apn); err != nil {
+		} else if err := ensureCellConn(apn, in.User, in.Pass); err != nil {
 			writeJSON(w, http.StatusBadGateway, map[string]string{"error": "APN opslaan mislukt"})
 			return
 		}

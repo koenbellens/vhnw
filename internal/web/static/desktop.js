@@ -62,6 +62,8 @@
       const c = mockState.cell || (mockState.cell = { available: true, state: "registered", operator: "Odido", tech: "lte", signal: 62, locked: false, no_sim: false, connected: false, ip: "", apn: "internet" });
       if (body && body.enable !== undefined) { c.connected = !!body.enable; c.ip = c.connected ? "10.110.163.42" : ""; }
       if (body && body.apn) c.apn = body.apn;
+      if (body && body.user !== undefined) c.user = body.user;
+      if (body && body.password) c.has_pass = true;
       if (!new URLSearchParams(location.search).has("cell")) return { available: false, signal: 0, apn: "internet" };
       return c;
     }
@@ -520,7 +522,27 @@
         catch (e) { setMsg(cmsg, "err", e.message); toggle.disabled = false; }
       } });
       cell.append(el("h3", { style: "margin-top:18px", text: "Mobiel internet (4G)" }), el("p", { class: "msg " + (c.connected ? "ok" : "info"), text: st + (sub ? " · " + sub : "") }),
-        el("div", { class: "row" }, toggle), cmsg, el("p", { class: "hint", text: "Mobiele data kost data van je abonnement. Wifi en netwerkkabel gaan altijd voor. Provider-instelling (APN): " + c.apn }));
+        el("div", { class: "row" }, toggle), cmsg, el("p", { class: "hint", text: "Mobiele data kost data van je abonnement. Wifi en netwerkkabel gaan altijd voor." }));
+      // provider-instellingen: bij sommige simkaarten nodig om internet te krijgen
+      const apn = el("input", { type: "text", id: "c-apn", autocomplete: "off", maxlength: "63", value: c.apn || "" });
+      const usr = el("input", { type: "text", id: "c-user", autocomplete: "off", maxlength: "64", value: c.user || "" });
+      const pwd = el("input", { type: "password", id: "c-pass", autocomplete: "off", maxlength: "64", placeholder: c.has_pass ? "(opgeslagen, leeg laten = ongewijzigd)" : "" });
+      const smsg = el("div");
+      const save = el("button", { class: "btn", type: "button", text: "Provider-instellingen opslaan", onclick: async () => {
+        save.disabled = true; setMsg(smsg, "info", "Opslaan…");
+        try {
+          const b = { apn: apn.value.trim(), user: usr.value };
+          if (pwd.value !== "") b.password = pwd.value;
+          let r = await api("/api/cellular", b);
+          if (c.connected) { setMsg(smsg, "info", "Opnieuw verbinden…"); r = await api("/api/cellular", { enable: true }); }
+          await pollNet(); showCurrent(); showCell(r);
+        } catch (e) { setMsg(smsg, "err", e.message); save.disabled = false; }
+      } });
+      cell.append(el("h3", { style: "margin-top:14px", text: "Provider-instellingen" }),
+        el("label", { class: "field" }, el("span", { text: "APN" }), apn),
+        el("label", { class: "field" }, el("span", { text: "Gebruikersnaam (indien nodig)" }), usr),
+        el("label", { class: "field" }, el("span", { text: "Wachtwoord (indien nodig)" }), pwd),
+        el("div", { class: "row" }, save), smsg);
     }
     showCell();
     function showCurrent() {

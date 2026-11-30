@@ -27,6 +27,15 @@ func TestParseMmcliGarbage(t *testing.T) {
 	}
 }
 
+func TestLoginOK(t *testing.T) {
+	if !loginOK("") || !loginOK("p@ss w0rd!") {
+		t.Fatal("gewone tekst hoort geldig te zijn")
+	}
+	if loginOK("a\nb") || loginOK("x\x00") || loginOK(string(make([]byte, 65))) {
+		t.Fatal("stuurtekens en te lange tekst horen geweigerd te worden")
+	}
+}
+
 func TestAPNValidation(t *testing.T) {
 	for _, ok := range []string{"internet", "web.vodafone.nl", "a-b_c"} {
 		if !apnRe.MatchString(ok) {

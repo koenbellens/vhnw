@@ -58,6 +58,13 @@
   async function mock(path, body) {
     await new Promise((r) => setTimeout(r, 150));
     if (path === "/api/status") return { miner: { state: mockState.desired ? "actief" : "gestopt", desired: mockState.desired, running_secs: 5400, restart_count: 0, paused_memory: new URLSearchParams(location.search).has("paused") }, system: { hostname: "vhnw-miner", temp_c: 46.5 }, summary: mockState.desired ? { hashrate_now: 1035.2, shares_good: 14, pool: "hash.vbnw.nl:3333", version: "6.26.0" } : null };
+    if (path === "/api/cellular") {
+      const c = mockState.cell || (mockState.cell = { available: true, state: "registered", operator: "Odido", tech: "lte", signal: 62, locked: false, no_sim: false, connected: false, ip: "", apn: "internet" });
+      if (body && body.enable !== undefined) { c.connected = !!body.enable; c.ip = c.connected ? "10.110.163.42" : ""; }
+      if (body && body.apn) c.apn = body.apn;
+      if (!new URLSearchParams(location.search).has("cell")) return { available: false, signal: 0, apn: "internet" };
+      return c;
+    }
     if (path === "/api/net") return { kind: "wifi", ssid: "Ziggo1996874", signal: 72, ip: "192.168.50.131", wifi_device: true, ethernet: false };
     if (path === "/api/updates") {
       const q = new URLSearchParams(location.search), st = mockState.upd || (mockState.upd = { mode: q.get("edition") === "desktop" ? "melden" : "auto", state: "rustig", live: q.has("live"), last_check: q.has("updates") ? new Date(Date.now() - 3 * 3600e3).toISOString() : "", total: q.has("updates") ? 6 : 0, security: q.has("updates") ? 3 : 0, removals: 0, reboot_needed: q.has("reboot"), error: "", lines: [],
@@ -139,8 +146,8 @@
     try {
       const n = await api("/api/net"); lastNet = n; polls++;
       const b = $("tray-net"); b.textContent = "";
-      b.append(svg(n.kind === "ethernet" ? ICON.ethernet : n.kind === "wifi" ? ICON.wifi : ICON.nonet));
-      b.title = n.kind === "wifi" ? `WiFi: ${n.ssid} (${n.signal || "?"}%)${n.ip ? " · " + n.ip : ""}` : n.kind === "ethernet" ? `Netwerkkabel${n.ip ? " · " + n.ip : ""}` : "Geen netwerk";
+      b.append(svg(n.kind === "ethernet" ? ICON.ethernet : n.kind === "wifi" || n.kind === "cellular" ? ICON.wifi : ICON.nonet));
+      b.title = n.kind === "cellular" ? `Mobiel internet (4G)${n.ip ? " · " + n.ip : ""}` : n.kind === "wifi" ? `WiFi: ${n.ssid} (${n.signal || "?"}%)${n.ip ? " · " + n.ip : ""}` : n.kind === "ethernet" ? `Netwerkkabel${n.ip ? " · " + n.ip : ""}` : "Geen netwerk";
       const bn = $("banner");
       if (n.kind === "none" && polls > 1) {
         $("banner-text").textContent = n.wifi_device ? "Geen netwerk: stel WiFi in om te kunnen mijnen." : "Geen netwerk: sluit een netwerkkabel aan.";
@@ -497,12 +504,29 @@
     const list = el("ul", { class: "nets", "aria-label": "Netwerken in de buurt" });
     const form = el("div"); const msg = el("div");
     const rescan = el("button", { class: "btn", type: "button", text: "Opnieuw zoeken", onclick: scan });
-    body.append(current, el("h3", { text: "Netwerken in de buurt" }), list, el("div", { class: "row", style: "margin-top:10px" }, rescan), form, msg);
+    const cell = el("div"); // 4G: alleen zichtbaar als er een modem is
+    body.append(current, el("h3", { text: "Netwerken in de buurt" }), list, el("div", { class: "row", style: "margin-top:10px" }, rescan), form, msg, cell);
     let selected = null;
+    async function showCell(c) {
+      try { if (!c) c = await api("/api/cellular"); } catch (e) { c = null; }
+      cell.textContent = "";
+      if (!c || !c.available) return;
+      const st = c.no_sim ? "Geen simkaart" : c.locked ? "De simkaart heeft een pincode (wordt nog niet ondersteund)" : c.connected ? `Verbonden${c.ip ? " (" + c.ip + ")" : ""}` : c.state === "registered" ? "Klaar, staat uit" : c.state === "searching" ? "Zoekt bereik…" : "Status: " + c.state;
+      const sub = [c.operator, c.tech ? c.tech.toUpperCase() : "", c.signal ? c.signal + "% signaal" : ""].filter(Boolean).join(" · ");
+      const cmsg = el("div");
+      const toggle = el("button", { class: "btn" + (c.connected ? "" : " primary"), type: "button", text: c.connected ? "4G uitzetten" : "4G aanzetten", disabled: c.no_sim || c.locked, onclick: async () => {
+        toggle.disabled = true; setMsg(cmsg, "info", c.connected ? "Uitzetten…" : "Verbinden via 4G… (kan een halve minuut duren)");
+        try { const r = await api("/api/cellular", { enable: !c.connected }); await pollNet(); showCurrent(); showCell(r); }
+        catch (e) { setMsg(cmsg, "err", e.message); toggle.disabled = false; }
+      } });
+      cell.append(el("h3", { style: "margin-top:18px", text: "Mobiel internet (4G)" }), el("p", { class: "msg " + (c.connected ? "ok" : "info"), text: st + (sub ? " · " + sub : "") }),
+        el("div", { class: "row" }, toggle), cmsg, el("p", { class: "hint", text: "Mobiele data kost data van je abonnement. Wifi en netwerkkabel gaan altijd voor. Provider-instelling (APN): " + c.apn }));
+    }
+    showCell();
     function showCurrent() {
       const n = lastNet;
       current.className = "msg " + (n && n.kind !== "none" ? "ok" : "info");
-      current.textContent = !n ? "Netwerk controleren…" : n.kind === "wifi" ? `Verbonden met ${n.ssid}${n.ip ? " (" + n.ip + ")" : ""}` : n.kind === "ethernet" ? `Verbonden via netwerkkabel${n.ip ? " (" + n.ip + ")" : ""}` : "Niet verbonden met een netwerk";
+      current.textContent = !n ? "Netwerk controleren…" : n.kind === "wifi" ? `Verbonden met ${n.ssid}${n.ip ? " (" + n.ip + ")" : ""}` : n.kind === "cellular" ? `Verbonden via mobiel internet (4G)${n.ip ? " (" + n.ip + ")" : ""}` : n.kind === "ethernet" ? `Verbonden via netwerkkabel${n.ip ? " (" + n.ip + ")" : ""}` : "Niet verbonden met een netwerk";
     }
     function chooseForm(net) {
       selected = net; form.textContent = "";
@@ -604,7 +628,7 @@
   function buildAbout(body) {
     const dl = el("dl", { class: "about" }); body.append(el("p", { class: "msg info", text: `${sysInfo.edition_label || "VHNW Mining-OS"}, onderdeel van VBNW. Een community voor traders, beleggers en miners.` }), dl);
     Promise.all([api("/api/system"), api("/api/status"), api("/api/net").catch(() => null)]).then(([sys, st, net]) => {
-      const rows = [["Apparaat", sys.hostname], ["Systeem", sys.os], ["Kernel", sys.kernel], ["Netwerk", net ? (net.kind === "wifi" ? `WiFi ${net.ssid}` : net.kind === "ethernet" ? "Kabel" : "Geen") : "—"], ["IP-adres", net && net.ip ? net.ip : "—"],
+      const rows = [["Apparaat", sys.hostname], ["Systeem", sys.os], ["Kernel", sys.kernel], ["Netwerk", net ? (net.kind === "wifi" ? `WiFi ${net.ssid}` : net.kind === "ethernet" ? "Kabel" : net.kind === "cellular" ? "4G" : "Geen") : "—"], ["IP-adres", net && net.ip ? net.ip : "—"],
         ["Pool", st.summary && st.summary.pool ? st.summary.pool : "—"], ["XMRig", st.summary && st.summary.version ? st.summary.version : "—"], ["Website", "vbnw.nl"]];
       for (const [k, v] of rows) dl.append(el("dt", { text: k }), el("dd", { text: v || "—" }));
     }).catch((e) => body.append(msgBox("err", e.message)));

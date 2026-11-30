@@ -101,6 +101,8 @@ func (s *Server) handleNet(w http.ResponseWriter, r *http.Request) {
 			info.Kind = "ethernet"
 		case routeDev == wifiDev && info.SSID != "":
 			info.Kind = "wifi"
+		case strings.HasPrefix(routeDev, "ww"):
+			info.Kind = "cellular" // 4G-modem (wwan0)
 		}
 	}
 	if info.Kind == "wifi" {

@@ -66,6 +66,8 @@ systemd-resolved
 sudo
 openssh-server
 network-manager
+modemmanager
+libmbim-utils
 wpasupplicant
 wireless-regdb
 iw
